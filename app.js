@@ -220,15 +220,15 @@ function setupLoginHandlers() {
     if (role === 'ADMIN') {
       label.textContent = 'Username Admin';
       input.placeholder = 'Masukkan username admin';
-      hint.innerHTML = 'Menggunakan kredensial dari tabel <b>admin</b> di Server.';
+      
     } else if (role === 'WALI_KELAS') {
       label.textContent = 'Nomor HP Wali Kelas';
       input.placeholder = 'Contoh: 085298875399';
-      hint.innerHTML = 'Gunakan Nomor HP yang telah ditetapkan Admin sebagai Wali Kelas (sandi <b>123456</b>).';
+      
     } else {
       label.textContent = 'Nomor HP Guru';
       input.placeholder = 'Contoh: 085298875399';
-      hint.innerHTML = 'Gunakan Nomor HP terdaftar di tabel guru dengan sandi default <b>123456</b>.';
+      
     }
   });
 
