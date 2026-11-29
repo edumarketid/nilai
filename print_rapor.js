@@ -10,26 +10,26 @@ const RaporPrinter = {
     return `
       <table class="identitas-table">
         <tr>
-          <td style="width: 22%;">Nama Peserta Didik</td>
-          <td style="width: 38%;">: <b>${nama}</b></td>
-          <td style="width: 18%;">Kelas</td>
-          <td style="width: 22%;">: ${kelas}</td>
+          <td style="width: 20%;">Nama Peserta Didik</td>
+          <td style="width: 46%; padding-right: 14px;">: <b>${nama}</b></td>
+          <td style="width: 15%;">Kelas</td>
+          <td style="width: 19%;">: ${kelas}</td>
         </tr>
         <tr>
           <td>Nomor Induk/NISN</td>
-          <td>: ${indukGabung}</td>
+          <td style="padding-right: 14px;">: ${indukGabung}</td>
           <td>Fase</td>
           <td>: ${faseKode}</td>
         </tr>
         <tr>
           <td>Sekolah</td>
-          <td>: ${APP_CONFIG.NAMA_SEKOLAH}</td>
+          <td style="padding-right: 14px;">: ${APP_CONFIG.NAMA_SEKOLAH}</td>
           <td>Semester</td>
           <td>: ${semester}</td>
         </tr>
         <tr>
           <td>Alamat</td>
-          <td>: ${alamatSekolah}</td>
+          <td style="padding-right: 14px;">: ${alamatSekolah}</td>
           <td>Tahun Ajaran</td>
           <td>: ${tahun}</td>
         </tr>
