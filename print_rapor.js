@@ -1,5 +1,57 @@
 // print_rapor.js - Modul Pembuat Layout Cetak Rapor F4 (2 Halaman per Siswa)
 const RaporPrinter = {
+  ensurePrintFixStyle() {
+    if (document.getElementById('raporPrintFixStyle')) return;
+    const style = document.createElement('style');
+    style.id = 'raporPrintFixStyle';
+    style.textContent = `
+      .f4-page {
+        position: relative !important;
+        box-sizing: border-box !important;
+        padding-bottom: 16mm !important;
+      }
+      .f4-page .page-footer {
+        position: absolute !important;
+        left: 14mm !important;
+        right: 14mm !important;
+        bottom: 8mm !important;
+        margin-top: 0 !important;
+      }
+      .f4-page-1 .rapor-table th,
+      .f4-page-1 .rapor-table td {
+        padding-top: 2.5px !important;
+        padding-bottom: 2.5px !important;
+        line-height: 1.22 !important;
+        font-size: 9.5pt !important;
+      }
+      .f4-page-1 .identitas-table td {
+        padding-top: 1px !important;
+        padding-bottom: 1px !important;
+        line-height: 1.25 !important;
+      }
+      @media print {
+        @page {
+          size: 215mm 330mm;
+          margin: 0;
+        }
+        .f4-page {
+          width: 215mm !important;
+          height: 329mm !important;
+          min-height: 329mm !important;
+          max-height: 329mm !important;
+          overflow: hidden !important;
+          page-break-after: always !important;
+          break-after: page !important;
+        }
+        .f4-page:last-child {
+          page-break-after: auto !important;
+          break-after: auto !important;
+        }
+      }
+    `;
+    document.head.appendChild(style);
+  },
+
   buildIdentitasHeaderHTML(siswa, kelas, semester, tahun, alamatSekolah) {
     const nama = Utils.getSiswaNama(siswa).toUpperCase();
     const nis = Utils.getSiswaNIS(siswa);
@@ -38,6 +90,8 @@ const RaporPrinter = {
   },
 
   buildRaporDuaHalamanHTML(siswa, ctx) {
+    this.ensurePrintFixStyle();
+
     const { tahun, semester, alamatSekolah, mapelSusunan, pelengkap, absAuto, walasObj, kepalaSekolah, tglCetakDefault, getNilaiFn } = ctx;
     const kelas = Utils.getSiswaKelas(siswa);
     const nisn = Utils.getSiswaNISN(siswa);
@@ -86,10 +140,10 @@ const RaporPrinter = {
     const tglCetak = pelengkap?.tanggal_cetak || tglCetakDefault;
 
     const page1 = `
-      <div class="f4-page">
+      <div class="f4-page f4-page-1">
         <div>
           ${this.buildIdentitasHeaderHTML(siswa, kelas, semester, tahun, alamatSekolah)}
-          <div style="font-weight:bold; margin-top:6px; margin-bottom:2px;">A. Nilai Akademik</div>
+          <div style="font-weight:bold; margin-top:5px; margin-bottom:2px;">A. Nilai Akademik</div>
           <table class="rapor-table">
             <thead>
               <tr>
@@ -115,7 +169,7 @@ const RaporPrinter = {
     `;
 
     const page2 = `
-      <div class="f4-page">
+      <div class="f4-page f4-page-2">
         <div>
           ${this.buildIdentitasHeaderHTML(siswa, kelas, semester, tahun, alamatSekolah)}
 
