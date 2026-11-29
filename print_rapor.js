@@ -8,13 +8,13 @@ const RaporPrinter = {
       .f4-page {
         position: relative !important;
         box-sizing: border-box !important;
-        padding-bottom: 16mm !important;
+        padding-bottom: 15mm !important;
       }
       .f4-page .page-footer {
         position: absolute !important;
         left: 14mm !important;
         right: 14mm !important;
-        bottom: 8mm !important;
+        bottom: 7mm !important;
         margin-top: 0 !important;
       }
       .f4-page-1 .rapor-table th,
@@ -34,18 +34,27 @@ const RaporPrinter = {
           size: 215mm 330mm;
           margin: 0;
         }
+        html, body {
+          margin: 0 !important;
+          padding: 0 !important;
+        }
         .f4-page {
           width: 215mm !important;
-          height: 329mm !important;
-          min-height: 329mm !important;
-          max-height: 329mm !important;
+          height: 324mm !important;
+          min-height: 324mm !important;
+          max-height: 324mm !important;
+          margin: 0 !important;
           overflow: hidden !important;
-          page-break-after: always !important;
-          break-after: page !important;
-        }
-        .f4-page:last-child {
           page-break-after: auto !important;
           break-after: auto !important;
+        }
+        .f4-page-2 {
+          page-break-before: always !important;
+          break-before: page !important;
+        }
+        .f4-page-1:not(:first-child) {
+          page-break-before: always !important;
+          break-before: page !important;
         }
       }
     `;
