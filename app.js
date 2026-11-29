@@ -215,20 +215,16 @@ function setupLoginHandlers() {
     const role = e.target.value;
     const label = document.getElementById('loginUserLabel');
     const input = document.getElementById('loginUsername');
-    const hint = document.getElementById('loginHint');
 
     if (role === 'ADMIN') {
       label.textContent = 'Username Admin';
       input.placeholder = 'Masukkan username admin';
-      
     } else if (role === 'WALI_KELAS') {
       label.textContent = 'Nomor HP Wali Kelas';
       input.placeholder = 'Contoh: 085298875399';
-      
     } else {
       label.textContent = 'Nomor HP Guru';
       input.placeholder = 'Contoh: 085298875399';
-      
     }
   });
 
@@ -979,6 +975,137 @@ function cariNilaiSiswaUntukMapel(tahun, semester, kelas, nisn, kodeMapel, namaM
   };
 }
 
+function pastikanTombolAdminTarikSASRekap() {
+  const selKelas = document.getElementById('filterKelasRekap');
+  if (!selKelas) return;
+
+  let btn = document.getElementById('btnAdminTarikSASRekap');
+  if (state.user?.role !== 'ADMIN') {
+    if (btn) btn.remove();
+    return;
+  }
+
+  if (!btn) {
+    const container = selKelas.closest('.flex') || selKelas.parentElement;
+    if (!container) return;
+
+    btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'btnAdminTarikSASRekap';
+    btn.onclick = tarikNilaiSASKelasUntukAdmin;
+    btn.className = 'px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-sm transition flex items-center gap-1.5';
+    btn.title = 'Tarik nilai hasil ujian SAS untuk mapel yang belum diinput oleh guru mapel';
+    btn.innerHTML = `<span>⚡ Tarik Nilai SAS (Mapel Kosong)</span>`;
+    container.appendChild(btn);
+  }
+}
+
+async function tarikNilaiSASKelasUntukAdmin() {
+  if (state.user?.role !== 'ADMIN') return;
+
+  const selKelas = document.getElementById('filterKelasRekap');
+  const kelas = selKelas ? selKelas.value : '';
+  if (!kelas) {
+    Utils.showToast('Pilih kelas terlebih dahulu.', true);
+    return;
+  }
+
+  const tahun = document.getElementById('globalTahun').value;
+  const semester = document.getElementById('globalSemester').value;
+  const btn = document.getElementById('btnAdminTarikSASRekap');
+  const labelAsli = btn ? btn.innerHTML : '';
+
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<span>⏳ Menarik & Menyimpan SAS...</span>`;
+  }
+
+  try {
+    await syncAllFromServer(false);
+    if (selKelas) selKelas.value = kelas;
+
+    const mapelSusunan = getMapelSusunanByKelas(kelas);
+    const siswaKelas = state.siswa
+      .filter(s => normStr(Utils.getSiswaKelas(s)) === normStr(kelas))
+      .sort((a, b) => Utils.getSiswaNama(a).localeCompare(Utils.getSiswaNama(b), 'id'));
+
+    if (siswaKelas.length === 0 || mapelSusunan.length === 0) {
+      Utils.showToast(`Data siswa atau susunan mapel kelas ${kelas} belum tersedia.`, true);
+      return;
+    }
+
+    const payload = [];
+    const mapelTerisiSet = new Set();
+
+    siswaKelas.forEach(s => {
+      const nisn = Utils.getSiswaNISN(s);
+      const namaSiswa = Utils.getSiswaNama(s);
+
+      mapelSusunan.forEach(m => {
+        const kodeMapel = m.kode_mapel;
+        const namaMapel = bersihkanNamaMapel(m.nama_mapel_cetak || kodeMapel);
+
+        const existing = cariNilaiSiswaUntukMapel(tahun, semester, kelas, nisn, kodeMapel, namaMapel, namaSiswa);
+        // Lewati jika guru mapel sudah mengisi nilai akhir > 0
+        if (existing && Number(existing.nilai_akhir_bulat) > 0) return;
+
+        const sasServer = cariNilaiSASServer(s, kodeMapel, namaMapel);
+        if (sasServer === '' || Number(sasServer) <= 0) return;
+
+        const sasNum = Number(sasServer);
+        const bulat = Math.round(sasNum);
+        const capaian = Utils.generateCapaianOtomatis(namaMapel, bulat);
+        const key = `${tahun}|${semester}|${kelas}|${nisn}|${kodeMapel}`;
+
+        const record = {
+          tahun_pelajaran: tahun,
+          semester: semester,
+          kelas: kelas,
+          nisn: nisn,
+          nama_siswa: namaSiswa,
+          kode_mapel: kodeMapel,
+          nama_mapel: namaMapel,
+          nilai_sumatif: existing?.nilai_sumatif || [],
+          rata_sumatif: Number(sasNum.toFixed(2)),
+          nilai_sas: Number(sasNum.toFixed(2)),
+          nilai_akhir_desimal: Number(sasNum.toFixed(2)),
+          nilai_akhir_bulat: bulat,
+          capaian_kompetensi: capaian,
+          guru_penginput: `${state.user?.nama || 'Admin'} (Tarik SAS)`
+        };
+
+        state.raporNilai[key] = record;
+        payload.push(record);
+        mapelTerisiSet.add(namaMapel);
+      });
+    });
+
+    if (payload.length === 0) {
+      Utils.showToast(`Tidak ada nilai SAS baru untuk diisi pada kelas ${kelas} (semua sudah terisi atau belum ada data ujian SAS).`);
+      renderRekapWaliKelas();
+      return;
+    }
+
+    state.raporNilaiList = Object.values(state.raporNilai);
+    saveLocalCache();
+
+    const { error } = await DBService.upsertRaporNilai(payload);
+    if (error) throw error;
+
+    renderRekapWaliKelas();
+    Utils.showToast(`Berhasil menarik ${payload.length} nilai SAS (${mapelTerisiSet.size} mapel) kelas ${kelas} & tersimpan ke Server.`);
+  } catch (err) {
+    console.error('Gagal tarik SAS Admin:', err);
+    renderRekapWaliKelas();
+    Utils.showToast(`Nilai SAS ditarik ke lokal, namun gagal kirim ke server: ${err?.message || 'cek koneksi'}`, true);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = labelAsli || `<span>⚡ Tarik Nilai SAS (Mapel Kosong)</span>`;
+    }
+  }
+}
+
 async function tarikUlangRekapDariServer() {
   const selKelas = document.getElementById('filterKelasRekap');
   const kelasAktif = selKelas ? selKelas.value : '';
@@ -988,6 +1115,8 @@ async function tarikUlangRekapDariServer() {
 }
 
 function renderRekapWaliKelas() {
+  pastikanTombolAdminTarikSASRekap();
+
   const tahun = document.getElementById('globalTahun').value;
   const semester = document.getElementById('globalSemester').value;
   const kelas = document.getElementById('filterKelasRekap').value;
