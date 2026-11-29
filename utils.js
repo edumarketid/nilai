@@ -89,6 +89,15 @@ const Utils = {
     return 'Fase F (Kelas XII)';
   },
 
+  bersihkanNamaMapelTanpaKelas(namaMapel) {
+    let bersih = String(namaMapel || '')
+      .replace(/\s*\([^)]*\)/g, '')
+      .replace(/\s+kelas\s+(X|XI|XII|10|11|12)\b.*$/i, '')
+      .replace(/\s+(X|XI|XII)\s+[A-Z0-9-]+\s*$/i, '')
+      .trim();
+    return bersih || String(namaMapel || '').trim();
+  },
+
   hitungAngkaRapor(tpArr, sasVal, persenSumatif = 50, persenSAS = 50) {
     const validTP = (tpArr || []).map(v => parseFloat(v)).filter(v => !isNaN(v));
     const hasSAS = sasVal !== '' && sasVal !== null && !isNaN(parseFloat(sasVal));
@@ -125,15 +134,18 @@ const Utils = {
   },
 
   generateCapaianOtomatis(namaMapel, nilaiBulat) {
-    if (!nilaiBulat || nilaiBulat <= 0) return '';
-    if (nilaiBulat >= 90) {
-      return `Menunjukkan penguasaan yang sangat baik dalam memahami, menganalisis, dan menerapkan konsep serta keterampilan pada mata pelajaran ${namaMapel}.`;
-    } else if (nilaiBulat >= 80) {
-      return `Menunjukkan penguasaan yang baik dalam memahami materi dan menyelesaikan tugas pada mata pelajaran ${namaMapel} dengan tepat.`;
-    } else if (nilaiBulat >= 70) {
-      return `Menunjukkan penguasaan yang cukup baik pada mata pelajaran ${namaMapel}, namun masih perlu latihan pendalaman pada beberapa kompetensi dasar.`;
+    const nilai = Number(nilaiBulat);
+    if (!nilai || nilai <= 0) return '';
+    const mapelBersih = this.bersihkanNamaMapelTanpaKelas(namaMapel);
+
+    if (nilai >= 90) {
+      return `Menunjukkan penguasaan yang sangat baik dalam memahami, menganalisis, dan menerapkan konsep serta keterampilan pada mata pelajaran ${mapelBersih}.`;
+    } else if (nilai >= 80) {
+      return `Menunjukkan penguasaan yang baik dalam memahami materi dan menyelesaikan tugas pada mata pelajaran ${mapelBersih} dengan tepat.`;
+    } else if (nilai >= 75) {
+      return `Menunjukkan penguasaan yang cukup baik pada mata pelajaran ${mapelBersih}, namun masih perlu latihan pendalaman pada beberapa kompetensi dasar.`;
     }
-    return `Perlu bimbingan dan pendampingan lebih lanjut dalam memahami konsep dasar pada mata pelajaran ${namaMapel}.`;
+    return `Perlu bimbingan dan pendampingan lebih lanjut dalam memahami konsep dasar pada mata pelajaran ${mapelBersih}.`;
   },
 
   showToast(msg, isError = false) {
