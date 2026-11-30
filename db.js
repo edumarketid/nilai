@@ -69,32 +69,32 @@ window.DBService = {
   },
 
   async fetchAllRaporTables() {
-    const [nilaiRes, walasRes, mapelRes, pelengkapRes] = await Promise.all([
+    const [nilaiRes, walasRes, mapelRes, pelengkapRes, dapodikRes] = await Promise.all([
       fetchAllRowsPaginated('rapor_nilai', null, 30),
       fetchAllRowsPaginated('rapor_wali_kelas', null, 5),
       fetchAllRowsPaginated('rapor_setting_mapel', 'urutan', 10),
-      fetchAllRowsPaginated('rapor_pelengkap', null, 10)
+      fetchAllRowsPaginated('rapor_pelengkap', null, 10),
+      fetchAllRowsPaginated('dapodik_siswa', 'nama', 10)
     ]);
 
     return {
       raporNilai: nilaiRes.data,
       raporWaliKelas: walasRes.data,
       raporSettingMapel: mapelRes.data,
-      raporPelengkap: pelengkapRes.data
+      raporPelengkap: pelengkapRes.data,
+      dapodikSiswa: dapodikRes.data
     };
   },
 
   async upsertRaporNilai(records) {
     if (!records || records.length === 0) return { error: null };
 
-    // Jalur 1: Upsert batch standar
     const res = await supabaseClient
       .from('rapor_nilai')
       .upsert(records, { onConflict: 'tahun_pelajaran,semester,kelas,nisn,kode_mapel' });
 
     if (!res.error) return res;
 
-    // Jalur 2 (Cadangan otomatis jika constraint onConflict berbeda di Supabase)
     console.warn('Upsert onConflict gagal, beralih ke metode replace per kelas & mapel:', res.error.message);
     const sample = records[0];
     const nisnList = records.map(r => r.nisn).filter(Boolean);
@@ -130,5 +130,12 @@ window.DBService = {
     return await supabaseClient
       .from('rapor_pelengkap')
       .upsert([record], { onConflict: 'tahun_pelajaran,semester,kelas,nisn' });
+  },
+
+  async upsertDapodikSiswa(records) {
+    if (!records || records.length === 0) return { error: null };
+    return await supabaseClient
+      .from('dapodik_siswa')
+      .upsert(records, { onConflict: 'nisn' });
   }
 };
