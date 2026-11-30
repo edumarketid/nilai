@@ -331,7 +331,7 @@ const RaporPrinter = {
             <div style="font-size: 15pt; font-weight: bold; letter-spacing: 0.5px;">RAPOR PESERTA DIDIK</div>
             <div style="font-size: 14pt; font-weight: bold; margin-top: 3mm;">SEKOLAH MENENGAH KEJURUAN</div>
             <div style="font-size: 14pt; font-weight: bold; margin-top: 3mm;">(SMK)</div>
-            <img src="icon-nilai.png" onerror="this.style.display='none'" alt="Logo SMKN 1 Wakatobi" style="width: 38mm; height: 38mm; object-fit: contain; margin: 14mm auto 0 auto;" />
+            <img src="icon-sekolah.png" onerror="this.style.display='none'" alt="Logo SMKN 1 Wakatobi" style="width: 38mm; height: 38mm; object-fit: contain; margin: 14mm auto 0 auto;" />
           </div>
 
           <div style="width: 78%; margin: 0 auto;">
