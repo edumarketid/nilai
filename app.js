@@ -1691,3 +1691,132 @@ window.addEventListener('DOMContentLoaded', () => {
   loadLocalCache();
   syncAllFromServer(false);
 });
+// ================= INTEGRASI TABEL DAPODIK_SISWA & CETAK 3 HALAMAN PELENGKAP =================
+state.dapodikMap = {};
+
+function perbaruiMapDapodik(list) {
+  state.dapodikMap = {};
+  (list || []).forEach(row => {
+    const k = normNISN(row.nisn);
+    if (k) state.dapodikMap[k] = row;
+  });
+  const infoEl = document.getElementById('infoJumlahDapodik');
+  if (infoEl) {
+    infoEl.textContent = `(${Object.keys(state.dapodikMap).length} data siswa tersimpan di dapodik_siswa)`;
+  }
+}
+
+const _origFetchAllRaporTables = DBService.fetchAllRaporTables.bind(DBService);
+DBService.fetchAllRaporTables = async function () {
+  const res = await _origFetchAllRaporTables();
+  perbaruiMapDapodik(res.dapodikSiswa || []);
+  return res;
+};
+
+async function importExcelDapodikKeSupabase(fileInput) {
+  const file = fileInput?.files?.[0];
+  if (!file) return;
+
+  if (typeof XLSX === 'undefined') {
+    Utils.showToast('Library Excel belum termuat. Segarkan halaman (Ctrl + Shift + R).', true);
+    return;
+  }
+
+  try {
+    const buffer = await file.arrayBuffer();
+    const wb = XLSX.read(buffer, { type: 'array' });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+
+    const clean = (v) => String(v ?? '').trim();
+    const formatTgl = (v) => {
+      if (typeof v === 'number' && v > 20000) {
+        const d = XLSX.SSF.parse_date_code(v);
+        if (d) return `${d.y}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}`;
+      }
+      return clean(v);
+    };
+
+    const payloadMap = new Map();
+    for (let i = 6; i < rows.length; i++) {
+      const r = rows[i];
+      const nama = clean(r[1]);
+      let nisn = clean(r[4]).replace(/[^0-9]/g, '');
+      if (!nama || !nisn) continue;
+      if (nisn.length < 10) nisn = nisn.padStart(10, '0');
+
+      const alamatLengkap = [
+        clean(r[9]),
+        (clean(r[10]) || clean(r[11])) ? `RT ${clean(r[10]) || '0'} / RW ${clean(r[11]) || '0'}` : '',
+        clean(r[13]),
+        clean(r[14]),
+        clean(r[15])
+      ].filter(Boolean).join(', ');
+
+      const rombel = clean(r[42]);
+      const tingkat = rombel.split(/\s+/)[0] || 'X';
+
+      payloadMap.set(nisn, {
+        nisn,
+        nipd: clean(r[2]),
+        nama,
+        jk: clean(r[3]) === 'L' ? 'Laki-laki' : (clean(r[3]) === 'P' ? 'Perempuan' : clean(r[3])),
+        tempat_lahir: clean(r[5]),
+        tanggal_lahir: formatTgl(r[6]),
+        nik: clean(r[7]),
+        agama: clean(r[8]),
+        status_keluarga: 'Anak Kandung',
+        anak_ke: clean(r[57]) || '1',
+        alamat: clean(r[9]),
+        rt: clean(r[10]),
+        rw: clean(r[11]),
+        dusun: clean(r[12]),
+        kelurahan: clean(r[13]),
+        kecamatan: clean(r[14]),
+        kode_pos: clean(r[15]),
+        telepon: clean(r[18]),
+        hp: clean(r[19]),
+        sekolah_asal: clean(r[56]),
+        rombel,
+        diterima_kelas: `${tingkat} ${rombel.replace(/^(X|XI|XII)\s+/i, '')}`.trim(),
+        nama_ayah: clean(r[24]),
+        pekerjaan_ayah: clean(r[27]),
+        nama_ibu: clean(r[30]),
+        pekerjaan_ibu: clean(r[33]),
+        alamat_ortu: alamatLengkap,
+        hp_ortu: clean(r[19]) || clean(r[18]),
+        nama_wali: clean(r[36]) || '-',
+        pekerjaan_wali: clean(r[39]) || '-',
+        alamat_wali: clean(r[36]) ? alamatLengkap : '-',
+        hp_wali: clean(r[36]) ? (clean(r[19]) || '-') : '-'
+      });
+    }
+
+    const payload = Array.from(payloadMap.values());
+    if (payload.length === 0) {
+      Utils.showToast('Tidak ditemukan baris data siswa pada file Excel Dapodik.', true);
+      return;
+    }
+
+    const { error } = await DBService.upsertDapodikSiswa(payload);
+    if (error) throw error;
+
+    perbaruiMapDapodik(payload);
+    Utils.showToast(`Berhasil mengimpor ${payload.length} biodata siswa ke tabel dapodik_siswa.`);
+  } catch (err) {
+    console.error('Error impor Excel Dapodik:', err);
+    Utils.showToast(`Gagal impor Dapodik: ${err?.message || 'pastikan tabel dapodik_siswa sudah dibuat'}`, true);
+  } finally {
+    fileInput.value = '';
+  }
+}
+
+function previewDokumenPelengkapSiswa() {
+  const nisn = document.getElementById('filterSiswaCetak')?.value;
+  const siswa = state.siswa.find(s => Utils.getSiswaNISN(s) === nisn);
+  const container = document.getElementById('printAreaContainer');
+  if (!siswa || !container) return;
+
+  const dapo = state.dapodikMap[normNISN(nisn)] || {};
+  container.innerHTML = RaporPrinter.buildDokumenPelengkapTigaHalamanHTML(siswa, dapo, state.kepalaSekolah);
+}
