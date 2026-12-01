@@ -13,8 +13,8 @@ const state = {
   raporSettingMapel: {},
   raporPelengkap: {},
   jumlahTP: 3,
-  bobotSumatif: 50,
-  bobotSAS: 50,
+  bobotSumatif: 70,
+  bobotSAS: 30,
   kepalaSekolah: { nama: 'NUDDIN MAJIDO, S.Pd., M.Pd.', nip: '197712092005021005' }
 };
 
