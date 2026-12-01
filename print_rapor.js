@@ -262,6 +262,120 @@ const RaporPrinter = {
     }
   },
 
+  // Menggambar ornamen lengkungan biru-emas langsung ke Canvas HD agar 100% terbaca oleh preview, print, dan html2canvas
+  renderOrnamenSudutCanvas(rootEl = document) {
+    const topCanvases = rootEl.querySelectorAll('.piagam-corner-top-canvas');
+    topCanvases.forEach(cvs => {
+      cvs.width = 840;
+      cvs.height = 520;
+      const ctx = cvs.getContext('2d');
+      if (!ctx) return;
+      ctx.clearRect(0, 0, 840, 520);
+      ctx.save();
+      ctx.scale(2, 2); // Koordinat 420 x 260 HD
+
+      const gTop = ctx.createLinearGradient(0, 0, 420, 260);
+      gTop.addColorStop(0, '#f5df94');
+      gTop.addColorStop(0.45, '#c99629');
+      gTop.addColorStop(1, '#8c630c');
+
+      const bTop = ctx.createLinearGradient(0, 0, 420, 260);
+      bTop.addColorStop(0, '#17469e');
+      bTop.addColorStop(0.55, '#0a2968');
+      bTop.addColorStop(1, '#051740');
+
+      // Pita emas luar
+      ctx.beginPath();
+      ctx.moveTo(95, 0);
+      ctx.bezierCurveTo(175, 18, 320, 95, 420, 225);
+      ctx.lineTo(420, 198);
+      ctx.bezierCurveTo(330, 78, 198, 12, 128, 0);
+      ctx.closePath();
+      ctx.fillStyle = gTop;
+      ctx.fill();
+
+      // Bidang biru utama
+      ctx.beginPath();
+      ctx.moveTo(122, 0);
+      ctx.lineTo(420, 0);
+      ctx.lineTo(420, 202);
+      ctx.bezierCurveTo(332, 82, 200, 14, 122, 0);
+      ctx.closePath();
+      ctx.fillStyle = bTop;
+      ctx.fill();
+
+      // Pita emas dalam
+      ctx.save();
+      ctx.globalAlpha = 0.92;
+      ctx.beginPath();
+      ctx.moveTo(215, 0);
+      ctx.bezierCurveTo(275, 30, 355, 82, 420, 155);
+      ctx.lineTo(420, 143);
+      ctx.bezierCurveTo(360, 74, 285, 25, 232, 0);
+      ctx.closePath();
+      ctx.fillStyle = gTop;
+      ctx.fill();
+      ctx.restore();
+
+      ctx.restore();
+    });
+
+    const botCanvases = rootEl.querySelectorAll('.piagam-corner-bot-canvas');
+    botCanvases.forEach(cvs => {
+      cvs.width = 840;
+      cvs.height = 520;
+      const ctx = cvs.getContext('2d');
+      if (!ctx) return;
+      ctx.clearRect(0, 0, 840, 520);
+      ctx.save();
+      ctx.scale(2, 2); // Koordinat 420 x 260 HD
+
+      const gBot = ctx.createLinearGradient(0, 0, 420, 260);
+      gBot.addColorStop(0, '#8c630c');
+      gBot.addColorStop(0.5, '#c99629');
+      gBot.addColorStop(1, '#f5df94');
+
+      const bBot = ctx.createLinearGradient(0, 0, 420, 260);
+      bBot.addColorStop(0, '#051740');
+      bBot.addColorStop(0.5, '#0a2968');
+      bBot.addColorStop(1, '#17469e');
+
+      // Pita emas luar
+      ctx.beginPath();
+      ctx.moveTo(0, 35);
+      ctx.bezierCurveTo(100, 165, 245, 242, 325, 260);
+      ctx.lineTo(292, 260);
+      ctx.bezierCurveTo(222, 248, 90, 182, 0, 62);
+      ctx.closePath();
+      ctx.fillStyle = gBot;
+      ctx.fill();
+
+      // Bidang biru utama
+      ctx.beginPath();
+      ctx.moveTo(0, 58);
+      ctx.bezierCurveTo(88, 178, 220, 246, 298, 260);
+      ctx.lineTo(0, 260);
+      ctx.closePath();
+      ctx.fillStyle = bBot;
+      ctx.fill();
+
+      // Pita emas dalam
+      ctx.save();
+      ctx.globalAlpha = 0.92;
+      ctx.beginPath();
+      ctx.moveTo(0, 105);
+      ctx.bezierCurveTo(65, 178, 145, 230, 205, 260);
+      ctx.lineTo(188, 260);
+      ctx.bezierCurveTo(135, 235, 60, 186, 0, 117);
+      ctx.closePath();
+      ctx.fillStyle = gBot;
+      ctx.fill();
+      ctx.restore();
+
+      ctx.restore();
+    });
+  },
+
   formatTanggalIndo(tglStr) {
     if (!tglStr) return '-';
     const s = String(tglStr).trim();
@@ -594,13 +708,13 @@ const RaporPrinter = {
           <table class="biodata-table" style="font-size: 11pt; line-height: 2.1;">
             <tr><td style="width: 34%;">Nama Sekolah</td><td style="width: 4%;">:</td><td><b>SMKN 1 WAKATOBI</b></td></tr>
             <tr><td>NPSN / NSS</td><td>:</td><td>40404230 / 401200604001</td></tr>
-            <tr><td>Alamat</td><td>:</td><td>Jl. Menara Waha No. 68 Kec. Wangi-Wangi</td></tr>
-            <tr><td></td><td></td><td>Kode Pos 93791 Telp. 085256307754</td></tr>
+            <tr><td>Alamat</td><td>:</td><td>JL. MENARA WAHA NO. 68 WANGI - WANGI</td></tr>
+            <tr><td></td><td></td><td>Kode Pos 93791 Telp. 085240522955</td></tr>
             <tr><td>Kelurahan</td><td>:</td><td>Wapia Pia</td></tr>
             <tr><td>Kecamatan</td><td>:</td><td>Wangi-Wangi</td></tr>
             <tr><td>Kabupaten/Kota</td><td>:</td><td>Wakatobi</td></tr>
             <tr><td>Provinsi</td><td>:</td><td>Sulawesi Tenggara</td></tr>
-            <tr><td>Website</td><td>:</td><td>www.smknegeri1wakatobi.sch.id</td></tr>
+            <tr><td>Website</td><td>:</td><td>http://www.smkn1wakatobi.sch.id</td></tr>
             <tr><td>Email</td><td>:</td><td>wangiwangismk274@gmail.com</td></tr>
           </table>
         </div>
@@ -704,56 +818,17 @@ const RaporPrinter = {
     const walasNip = opt.waliKelas?.nip_wali_kelas || '-';
     const nomorSurat = String(opt.nomorSurat || '421.5/100/SMKN.1-WKTB/XII/2026').trim();
 
-    // Ornamen SVG dikonversi ke Data URI agar html2canvas merender 100% identik dengan preview browser
-    const svgTopRightUri = 'data:image/svg+xml;utf8,' + encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 260">
-        <defs>
-          <linearGradient id="bTop" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#17469e"/>
-            <stop offset="55%" stop-color="#0a2968"/>
-            <stop offset="100%" stop-color="#051740"/>
-          </linearGradient>
-          <linearGradient id="gTop" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#f5df94"/>
-            <stop offset="45%" stop-color="#c99629"/>
-            <stop offset="100%" stop-color="#8c630c"/>
-          </linearGradient>
-        </defs>
-        <path d="M 95 0 C 175 18, 320 95, 420 225 L 420 198 C 330 78, 198 12, 128 0 Z" fill="url(#gTop)"/>
-        <path d="M 122 0 L 420 0 L 420 202 C 332 82, 200 14, 122 0 Z" fill="url(#bTop)"/>
-        <path d="M 215 0 C 275 30, 355 82, 420 155 L 420 143 C 360 74, 285 25, 232 0 Z" fill="url(#gTop)" opacity="0.92"/>
-      </svg>`
-    );
-
-    const svgBotLeftUri = 'data:image/svg+xml;utf8,' + encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 260">
-        <defs>
-          <linearGradient id="bBot" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#051740"/>
-            <stop offset="50%" stop-color="#0a2968"/>
-            <stop offset="100%" stop-color="#17469e"/>
-          </linearGradient>
-          <linearGradient id="gBot" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#8c630c"/>
-            <stop offset="50%" stop-color="#c99629"/>
-            <stop offset="100%" stop-color="#f5df94"/>
-          </linearGradient>
-        </defs>
-        <path d="M 0 35 C 100 165, 245 242, 325 260 L 292 260 C 222 248, 90 182, 0 62 Z" fill="url(#gBot)"/>
-        <path d="M 0 58 C 88 178, 220 246, 298 260 L 0 260 Z" fill="url(#bBot)"/>
-        <path d="M 0 105 C 65 178, 145 230, 205 260 L 188 260 C 135 235, 60 186, 0 117 Z" fill="url(#gBot)" opacity="0.92"/>
-      </svg>`
-    );
+    setTimeout(() => this.renderOrnamenSudutCanvas(document), 0);
 
     return `
       <div class="piagam-a4-page">
-        <!-- Ornamen Lengkungan Biru-Emas Sudut Kanan Atas -->
-        <img src="${svgTopRightUri}" alt=""
-          style="position:absolute; top:0; right:0; width:112mm; height:69mm; z-index:3; pointer-events:none; display:block;" />
+        <!-- Ornamen Lengkungan Biru-Emas Sudut Kanan Atas (Canvas HD) -->
+        <canvas class="piagam-corner-top-canvas"
+          style="position:absolute; top:0; right:0; width:112mm; height:69mm; z-index:3; pointer-events:none; display:block;"></canvas>
 
-        <!-- Ornamen Lengkungan Biru-Emas Sudut Kiri Bawah -->
-        <img src="${svgBotLeftUri}" alt=""
-          style="position:absolute; bottom:0; left:0; width:112mm; height:69mm; z-index:3; pointer-events:none; display:block;" />
+        <!-- Ornamen Lengkungan Biru-Emas Sudut Kiri Bawah (Canvas HD) -->
+        <canvas class="piagam-corner-bot-canvas"
+          style="position:absolute; bottom:0; left:0; width:112mm; height:69mm; z-index:3; pointer-events:none; display:block;"></canvas>
 
         <!-- Bingkai Garis Ganda Emas -->
         <div class="piagam-outer-gold"></div>
