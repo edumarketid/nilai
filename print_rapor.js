@@ -661,7 +661,7 @@ const RaporPrinter = {
       ? `juara${peringkatAngka}.png`
       : 'juara1.png';
 
-    const rawTanggal = String(opt.tanggalPiagam || '20 Desember 2026').trim();
+    const rawTanggal = String(opt.tanggalPiagam || 'Wakatobi, 19 Desember 2026').trim();
     const tanggalTengah = rawTanggal.replace(/^[A-Za-z\s]+,\s*/, '');
 
     const kepsekNama = opt.kepalaSekolah?.nama || 'NUDDIN MAJIDO, S.Pd., M.Pd.';
