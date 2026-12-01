@@ -929,3 +929,215 @@ const RaporPrinter = {
     `;
   }
 };
+// ================= CETAK LEGER NILAI KOLEKTIF F4 LANDSCAPE BERKOP SEKOLAH =================
+Object.assign(RaporPrinter, {
+  setLegerF4LandscapeMode() {
+    this.ensurePrintFixStyle();
+    let pageRule = document.getElementById('raporDynamicPageRule');
+    if (!pageRule) {
+      pageRule = document.createElement('style');
+      pageRule.id = 'raporDynamicPageRule';
+      document.head.appendChild(pageRule);
+    }
+    pageRule.textContent = `@media print { @page { size: 330mm 215mm; margin: 0; } }`;
+  },
+
+  buildLegerNilaiKolektifF4HTML(opt) {
+    this.setLegerF4LandscapeMode();
+
+    const {
+      kelas,
+      faseLabel,
+      semester,
+      tahun,
+      mapelSusunan,
+      rowsData,
+      walasObj,
+      kepalaSekolah,
+      tglCetak
+    } = opt;
+
+    const namaWalas = walasObj?.nama_wali_kelas || '........................................';
+    const nipWalas = walasObj?.nip_wali_kelas || '-';
+    const kepsekNama = kepalaSekolah?.nama || 'NUDDIN MAJIDO, S.Pd., M.Pd.';
+    const kepsekNip = kepalaSekolah?.nip || '197712092005021005';
+
+    // Bagi data siswa menjadi maksimal 22 baris per halaman agar muat rapi pada F4 Landscape tanpa terpotong
+    const ROWS_PER_PAGE = 22;
+    const chunks = [];
+    for (let i = 0; i < rowsData.length; i += ROWS_PER_PAGE) {
+      chunks.push(rowsData.slice(i, i + ROWS_PER_PAGE));
+    }
+    if (chunks.length === 0) chunks.push([]);
+
+    const headerMapelHTML = mapelSusunan.map((m, idx) => `
+      <th style="border:1px solid #000; padding:3px 2px; font-size:7.5pt; line-height:1.15; text-align:center; vertical-align:middle; min-width:34px; max-width:52px; word-wrap:break-word;">
+        ${idx + 1}. ${m.nama_mapel_cetak}
+      </th>
+    `).join('');
+
+    // Hitung rata-rata per mata pelajaran untuk baris rekap terakhir
+    const rataPerMapel = mapelSusunan.map((m) => {
+      let sum = 0;
+      let cnt = 0;
+      rowsData.forEach((r) => {
+        const v = Number(r.nilaiMapel[m.kode_mapel] || 0);
+        if (v > 0) {
+          sum += v;
+          cnt++;
+        }
+      });
+      return cnt > 0 ? (sum / cnt).toFixed(1).replace('.', ',') : '-';
+    });
+
+    const pagesHTML = chunks.map((chunk, pageIdx) => {
+      const isFirstPage = pageIdx === 0;
+      const isLastPage = pageIdx === chunks.length - 1;
+
+      const bodyRowsHTML = chunk.map((r) => {
+        const nilaiCells = mapelSusunan.map((m) => {
+          const v = Number(r.nilaiMapel[m.kode_mapel] || 0);
+          return `<td style="border:1px solid #000; padding:2.5px 2px; text-align:center; font-size:8.5pt; ${v > 0 ? '' : 'color:#9ca3af;'}">${v > 0 ? v : '-'}</td>`;
+        }).join('');
+
+        return `
+          <tr>
+            <td style="border:1px solid #000; padding:2.5px 3px; text-align:center; font-size:8.5pt;">${r.noUrut}</td>
+            <td style="border:1px solid #000; padding:2.5px 4px; text-align:center; font-size:8pt; font-family:monospace;">${r.nisn}</td>
+            <td style="border:1px solid #000; padding:2.5px 5px; text-align:left; font-size:8.5pt; white-space:nowrap;">${r.nama}</td>
+            ${nilaiCells}
+            <td style="border:1px solid #000; padding:2.5px 3px; text-align:center; font-size:8.5pt; font-weight:bold; background:#f8fafc;">${r.jumlah > 0 ? r.jumlah : '-'}</td>
+            <td style="border:1px solid #000; padding:2.5px 3px; text-align:center; font-size:8.5pt; font-weight:bold; background:#f8fafc;">${r.count > 0 ? r.rata.toFixed(2).replace('.', ',') : '-'}</td>
+            <td style="border:1px solid #000; padding:2.5px 3px; text-align:center; font-size:8.5pt; font-weight:bold;">${r.jumlah > 0 ? r.peringkat : '-'}</td>
+            <td style="border:1px solid #000; padding:2.5px 2px; text-align:center; font-size:8pt;">${r.sakit}</td>
+            <td style="border:1px solid #000; padding:2.5px 2px; text-align:center; font-size:8pt;">${r.izin}</td>
+            <td style="border:1px solid #000; padding:2.5px 2px; text-align:center; font-size:8pt;">${r.alpa}</td>
+          </tr>
+        `;
+      }).join('');
+
+      const footerRataHTML = isLastPage ? `
+        <tr style="background:#f1f5f9; font-weight:bold;">
+          <td colspan="3" style="border:1px solid #000; padding:3px 6px; text-align:right; font-size:8.5pt;">Rata-Rata Kelas per Mata Pelajaran</td>
+          ${rataPerMapel.map(rt => `<td style="border:1px solid #000; padding:3px 2px; text-align:center; font-size:8pt;">${rt}</td>`).join('')}
+          <td colspan="6" style="border:1px solid #000; padding:3px 4px; text-align:center; font-size:8pt;">Jumlah Siswa: ${rowsData.length}</td>
+        </tr>
+      ` : '';
+
+      const kopHTML = isFirstPage ? `
+        <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:3px double #000; padding-bottom:4px; margin-bottom:6px;">
+          <img src="logo-daerah.png" onerror="this.style.visibility='hidden'" alt="Logo Sultra" style="width:16mm; height:16mm; object-fit:contain;" />
+          <div style="text-align:center; flex:1; padding:0 8px; line-height:1.25;">
+            <div style="font-size:10.5pt; font-weight:bold; letter-spacing:0.3px;">PEMERINTAH PROVINSI SULAWESI TENGGARA</div>
+            <div style="font-size:10.5pt; font-weight:bold; letter-spacing:0.3px;">DINAS PENDIDIKAN DAN KEBUDAYAAN</div>
+            <div style="font-size:13pt; font-weight:bold; letter-spacing:0.5px;">SMK NEGERI 1 WAKATOBI</div>
+            <div style="font-size:8pt;">Jl. Menara Waha No. 68 Kec. Wangi-Wangi, Kab. Wakatobi, Kode Pos 93791 • Website: www.smknegeri1wakatobi.sch.id</div>
+          </div>
+          <img src="logo-sekolah.png" onerror="this.onerror=null;this.src='icon-nilai.png';" alt="Logo SMKN 1 Wakatobi" style="width:16mm; height:16mm; object-fit:contain;" />
+        </div>
+
+        <div style="text-align:center; margin-bottom:5px;">
+          <div style="font-size:11pt; font-weight:bold; text-decoration:underline;">LEGER NILAI RAPOR PESERTA DIDIK</div>
+          <div style="font-size:9pt; margin-top:2px;">
+            Kelas / Rombel: <b>${kelas}</b> (${faseLabel}) &nbsp;|&nbsp;
+            Semester: <b>${semester}</b> &nbsp;|&nbsp;
+            Tahun Pelajaran: <b>${tahun}</b> &nbsp;|&nbsp;
+            Wali Kelas: <b>${namaWalas}</b>
+          </div>
+        </div>
+      ` : `
+        <div style="display:flex; justify-content:space-between; font-size:8.5pt; font-weight:bold; border-bottom:1px solid #000; padding-bottom:3px; margin-bottom:6px;">
+          <span>LEGER NILAI RAPOR — KELAS ${kelas} (LANJUTAN)</span>
+          <span>Semester ${semester} • TP ${tahun}</span>
+        </div>
+      `;
+
+      const ttdHTML = isLastPage ? `
+        <table style="width:100%; margin-top:8px; font-size:9.5pt; border-collapse:collapse;">
+          <tr>
+            <td style="width:10%;"></td>
+            <td style="width:45%; vertical-align:top;">
+              Mengetahui,<br>
+              Plt. Kepala Sekolah
+              <div style="height:44px;"></div>
+              <b><u>${kepsekNama}</u></b><br>
+              NIP. ${kepsekNip}
+            </td>
+            <td style="width:45%; vertical-align:top; padding-left:18%;">
+              ${tglCetak}<br>
+              Wali Kelas ${kelas}
+              <div style="height:44px;"></div>
+              <b><u>${namaWalas}</u></b><br>
+              NIP. ${nipWalas}
+            </td>
+          </tr>
+        </table>
+      ` : '';
+
+      return `
+        <div class="leger-f4-page" style="
+          position: relative;
+          width: 330mm;
+          height: 214mm;
+          margin: 0 auto 16px auto;
+          padding: 8mm 10mm 11mm 10mm;
+          background: #ffffff;
+          color: #000000;
+          font-family: 'Times New Roman', Georgia, serif;
+          box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+          box-sizing: border-box;
+          overflow: hidden;
+          ${pageIdx > 0 ? 'page-break-before: always; break-before: page;' : ''}
+        ">
+          ${kopHTML}
+
+          <table style="width:100%; border-collapse:collapse; table-layout:auto;">
+            <thead>
+              <tr style="background:#e2e8f0;">
+                <th rowspan="2" style="border:1px solid #000; padding:3px; width:24px; font-size:8pt;">No</th>
+                <th rowspan="2" style="border:1px solid #000; padding:3px; width:72px; font-size:8pt;">NISN</th>
+                <th rowspan="2" style="border:1px solid #000; padding:3px 5px; text-align:left; min-width:155px; font-size:8pt;">Nama Peserta Didik</th>
+                <th colspan="${mapelSusunan.length}" style="border:1px solid #000; padding:3px; font-size:8pt;">Nilai Akhir Mata Pelajaran</th>
+                <th rowspan="2" style="border:1px solid #000; padding:3px 2px; width:40px; font-size:8pt;">Jml</th>
+                <th rowspan="2" style="border:1px solid #000; padding:3px 2px; width:42px; font-size:8pt;">Rata2</th>
+                <th rowspan="2" style="border:1px solid #000; padding:3px 2px; width:34px; font-size:8pt;">Rank</th>
+                <th colspan="3" style="border:1px solid #000; padding:2px; font-size:7.5pt;">Absensi</th>
+              </tr>
+              <tr style="background:#f1f5f9;">
+                ${headerMapelHTML}
+                <th style="border:1px solid #000; padding:2px; width:20px; font-size:7.5pt;">S</th>
+                <th style="border:1px solid #000; padding:2px; width:20px; font-size:7.5pt;">I</th>
+                <th style="border:1px solid #000; padding:2px; width:20px; font-size:7.5pt;">A</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${bodyRowsHTML}
+              ${footerRataHTML}
+            </tbody>
+          </table>
+
+          ${ttdHTML}
+
+          <div style="position:absolute; left:10mm; right:10mm; bottom:5mm; display:flex; justify-content:space-between; font-size:8pt; color:#334155; border-top:1px solid #cbd5e1; padding-top:2px;">
+            <span>Leger Nilai Kolektif • ${APP_CONFIG.NAMA_SEKOLAH} • Kelas ${kelas}</span>
+            <span>Halaman ${pageIdx + 1} dari ${chunks.length}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <style>
+        @media print {
+          .leger-f4-page {
+            width: 330mm !important;
+            height: 214mm !important;
+            margin: 0 !important;
+            box-shadow: none !important;
+          }
+        }
+      </style>
+      ${pagesHTML}
+    `;
+  }
+});
