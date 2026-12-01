@@ -737,7 +737,7 @@ const RaporPrinter = {
 
           <div class="piagam-desc">
             Atas keberhasilan meraih prestasi akademik dengan memperoleh peringkat
-            <b>${kataPeringkat}</b> di kelas <b>${kelas}</b> dengan total nilai akhir
+            <b>${kataPeringkat}</b> di kelas <b>${kelas}</b> <b>SMKN 1 Wakatobi</b> pada Semester Ganjil Tahun Ajaran 2026/2027, dengan total nilai akhir
             <b style="color:#000000;">${totalNilaiTeks}</b> dan rata-rata
             <b style="color:#000000;">${rataNilaiTeks}</b>. Semoga pencapaian ini menjadi motivasi untuk terus
             belajar, berkembang dan meningkatkan prestasi.
