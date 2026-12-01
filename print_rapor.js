@@ -87,7 +87,7 @@ const RaporPrinter = {
         z-index: 5;
         width: 100%;
         height: 100%;
-        padding: 22mm 24mm 17.5mm 24mm;
+        padding: 20mm 24mm 17mm 24mm;
         box-sizing: border-box;
         display: flex;
         flex-direction: column;
@@ -97,7 +97,7 @@ const RaporPrinter = {
       }
       .piagam-title-main {
         font-family: Georgia, 'Times New Roman', serif;
-        font-size: 38pt;
+        font-size: 37pt;
         font-weight: 700;
         letter-spacing: 3.5px;
         color: #0e3a7d;
@@ -107,26 +107,32 @@ const RaporPrinter = {
       }
       .piagam-title-sub {
         font-family: Georgia, 'Times New Roman', serif;
-        font-size: 18pt;
+        font-size: 17.5pt;
         font-weight: 700;
         letter-spacing: 3px;
         color: #b88b1e;
-        margin-top: 2.2mm;
+        margin-top: 2mm;
         text-shadow: 0.6px 0.6px 0px #7a5908;
       }
       .piagam-given-label {
         font-family: 'Times New Roman', Georgia, serif;
-        font-size: 14pt;
+        font-size: 13.5pt;
         color: #111827;
-        margin-top: 1mm;
       }
       .piagam-student-name {
         font-family: Georgia, 'Times New Roman', serif;
-        font-size: 30pt;
+        font-size: 29pt;
         font-weight: 700;
         color: #0e3a7d;
-        line-height: 1.15;
+        line-height: 1.12;
         text-shadow: 0.7px 0.7px 0px #061c42;
+      }
+      .piagam-student-nisn {
+        font-family: 'Times New Roman', Georgia, serif;
+        font-size: 15pt;
+        font-weight: 600;
+        color: #111827;
+        margin-top: 1.2mm;
       }
       .piagam-rank-pill {
         position: relative;
@@ -134,12 +140,12 @@ const RaporPrinter = {
         align-items: center;
         justify-content: center;
         min-width: 82mm;
-        padding: 2.2mm 15mm;
+        padding: 2mm 15mm;
         border: 1.3px solid #c9972c;
         border-radius: 999px;
         background: rgba(255, 255, 255, 0.78);
         font-family: Georgia, 'Times New Roman', serif;
-        font-size: 22pt;
+        font-size: 21pt;
         font-weight: 700;
         color: #b88b1e;
         text-shadow: 0.6px 0.6px 0px #785707;
@@ -153,10 +159,10 @@ const RaporPrinter = {
         pointer-events: none;
       }
       .piagam-desc {
-        max-width: 228mm;
+        max-width: 232mm;
         font-family: 'Times New Roman', Georgia, serif;
         font-size: 15pt;
-        line-height: 1.46;
+        line-height: 1.44;
         color: #111827;
       }
       .piagam-desc b {
@@ -182,7 +188,7 @@ const RaporPrinter = {
         font-size: 13pt;
         color: #b88b1e;
         font-weight: 600;
-        margin-bottom: 19mm;
+        margin-bottom: 18mm;
       }
       .piagam-sign-name {
         font-size: 12.5pt;
@@ -285,6 +291,34 @@ const RaporPrinter = {
       minimumFractionDigits: desimal,
       maximumFractionDigits: desimal
     });
+  },
+
+  parseKelasDanJurusanLengkap(kelasRaw) {
+    const raw = String(kelasRaw || '').trim();
+    const petaJurusan = {
+      TKR: 'Teknik Kendaraan Ringan',
+      TKJ: 'Teknik Komputer dan Jaringan',
+      APPL: 'Agribisnis Perikanan Payau dan Laut',
+      PHL: 'Perhotelan'
+    };
+
+    const m = raw.match(/^(X{1,2}I{0,2}|10|11|12)\s+([A-Za-z]+)(?:\s*(.*))?$/i);
+    if (m) {
+      const tingkat = m[1].toUpperCase();
+      const kodeJur = m[2].toUpperCase();
+      const rombelAngka = (m[3] || '').trim();
+      const namaJurusan = petaJurusan[kodeJur] || kodeJur;
+      const kelasTampil = rombelAngka ? `${tingkat} ${rombelAngka}` : tingkat;
+      return {
+        tingkat: kelasTampil,
+        jurusanLengkap: `${namaJurusan}, SMKN 1 Wakatobi`
+      };
+    }
+
+    return {
+      tingkat: raw || '-',
+      jurusanLengkap: 'SMKN 1 Wakatobi'
+    };
   },
 
   buildIdentitasHeaderHTML(siswa, kelas, semester, tahun, alamatSekolah) {
@@ -643,7 +677,11 @@ const RaporPrinter = {
     this.setPageOrientationMode('PIAGAM_A4');
 
     const namaSiswa = this.formatNamaTitleCase(opt.namaSiswa || 'Nama Peserta Didik');
-    const kelas = String(opt.kelas || '-').trim();
+    const nisnSiswa = String(opt.nisn || '-').trim();
+    const { tingkat, jurusanLengkap } = this.parseKelasDanJurusanLengkap(opt.kelas);
+    const semester = String(opt.semester || 'Ganjil').trim();
+    const tahunAjaran = String(opt.tahunAjaran || '2026/2027').trim();
+
     const peringkatAngka = parseInt(opt.peringkat || 1, 10) || 1;
     const kataPeringkatMap = {
       1: 'pertama',
@@ -661,8 +699,7 @@ const RaporPrinter = {
       ? `juara${peringkatAngka}.png`
       : 'juara1.png';
 
-    const rawTanggal = String(opt.tanggalPiagam || 'Wakatobi, 19 Desember 2026').trim();
-    const tanggalTengah = rawTanggal.replace(/^[A-Za-z\s]+,\s*/, '');
+    const tanggalTengah = String(opt.tanggalPiagam || 'Wakatobi, 19 Desember 2026').trim();
 
     const kepsekNama = opt.kepalaSekolah?.nama || 'NUDDIN MAJIDO, S.Pd., M.Pd.';
     const kepsekNip = opt.kepalaSekolah?.nip || '197712092005021005';
@@ -716,11 +753,11 @@ const RaporPrinter = {
 
         <!-- Logo Kiri: Provinsi Sulawesi Tenggara (logo-daerah.png) -->
         <img src="logo-daerah.png" onerror="this.style.visibility='hidden'" alt="Logo Daerah"
-          style="position:absolute; top:22mm; left:24mm; width:28mm; height:28mm; object-fit:contain; z-index:6;" />
+          style="position:absolute; top:20mm; left:24mm; width:28mm; height:28mm; object-fit:contain; z-index:6;" />
 
         <!-- Logo Kanan: SMKN 1 Wakatobi (logo-sekolah.png) -->
         <img src="logo-sekolah.png" onerror="this.onerror=null;this.src='icon-nilai.png';" alt="Logo Sekolah"
-          style="position:absolute; top:22mm; right:24mm; width:28mm; height:28mm; object-fit:contain; z-index:6;" />
+          style="position:absolute; top:20mm; right:24mm; width:28mm; height:28mm; object-fit:contain; z-index:6;" />
 
         <!-- Konten Tengah Sertifikat -->
         <div class="piagam-content">
@@ -731,13 +768,17 @@ const RaporPrinter = {
 
           <div class="piagam-given-label">Sertifikat ini diberikan kepada :</div>
 
-          <div class="piagam-student-name">${namaSiswa}</div>
+          <div>
+            <div class="piagam-student-name">${namaSiswa}</div>
+            <div class="piagam-student-nisn">NISN : ${nisnSiswa}</div>
+          </div>
 
           <div class="piagam-rank-pill">Juara ${peringkatAngka}</div>
 
           <div class="piagam-desc">
             Atas keberhasilan meraih prestasi akademik dengan memperoleh peringkat
-            <b>${kataPeringkat}</b> di kelas <b>${kelas}</b> <b>SMKN 1 Wakatobi</b> pada Semester Ganjil Tahun Ajaran 2026/2027, dengan total nilai akhir
+            <b>${kataPeringkat}</b> di kelas <b>${tingkat}</b> Jurusan <b>${jurusanLengkap}</b>
+            pada Semester ${semester} Tahun Ajaran ${tahunAjaran}, dengan total nilai akhir
             <b style="color:#000000;">${totalNilaiTeks}</b> dan rata-rata
             <b style="color:#000000;">${rataNilaiTeks}</b>. Semoga pencapaian ini menjadi motivasi untuk terus
             belajar, berkembang dan meningkatkan prestasi.
