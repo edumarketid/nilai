@@ -2121,3 +2121,177 @@ async function simpanEditDapodikWaliKelas() {
     Utils.showToast(`Gagal menyimpan biodata: ${err?.message || 'periksa koneksi server'}`, true);
   }
 }
+// ================= FITUR CETAK PIAGAM PENGHARGAAN JUARA KELAS (WALI KELAS & ADMIN) =================
+function hitungPeringkatNilaiKelas(kelas) {
+  const tahun = document.getElementById('globalTahun')?.value || '2026/2027';
+  const semester = document.getElementById('globalSemester')?.value || 'Ganjil';
+  const mapelSusunan = getMapelSusunanByKelas(kelas);
+  const siswaKelas = state.siswa.filter(s => normStr(Utils.getSiswaKelas(s)) === normStr(kelas));
+
+  const daftar = siswaKelas.map(s => {
+    const nisn = Utils.getSiswaNISN(s);
+    const nama = Utils.getSiswaNama(s);
+    let total = 0;
+    let count = 0;
+
+    mapelSusunan.forEach(m => {
+      const nObj = cariNilaiSiswaUntukMapel(tahun, semester, kelas, nisn, m.kode_mapel, m.nama_mapel_cetak, nama);
+      const val = Number(nObj?.nilai_akhir_bulat || 0);
+      if (val > 0) {
+        total += val;
+        count++;
+      }
+    });
+
+    const rata = count > 0 ? total / count : 0;
+    return { siswa: s, nisn, nama, total, count, rata };
+  });
+
+  // Urutkan berdasarkan total nilai akhir tertinggi, lalu rata-rata tertinggi
+  daftar.sort((a, b) => (b.total - a.total) || (b.rata - a.rata) || a.nama.localeCompare(b.nama, 'id'));
+  return daftar;
+}
+
+function pastikanKontrolPiagamDiTabCetak() {
+  const tabCetak = document.getElementById('tab-cetak');
+  const printArea = document.getElementById('printAreaContainer');
+  if (!tabCetak || !printArea) return;
+
+  // Tambahkan tombol "Piagam Juara (A4)" di bar aksi atas jika belum ada
+  const btnCetakSatu = tabCetak.querySelector('button[onclick="cetakSatuSiswa()"]');
+  if (btnCetakSatu && !document.getElementById('btnModePiagamA4')) {
+    const btnPiagam = document.createElement('button');
+    btnPiagam.type = 'button';
+    btnPiagam.id = 'btnModePiagamA4';
+    btnPiagam.onclick = () => bukaPreviewPiagamJuaraKelas(1);
+    btnPiagam.className = 'flex-1 sm:flex-initial px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold rounded-lg';
+    btnPiagam.innerHTML = '🏆 Piagam Juara (A4)';
+    btnCetakSatu.parentElement.insertBefore(btnPiagam, btnCetakSatu);
+  }
+
+  // Buat panel kontrol khusus piagam (disembunyikan saat mode rapor/biodata F4)
+  if (!document.getElementById('panelKontrolPiagam')) {
+    const panel = document.createElement('div');
+    panel.id = 'panelKontrolPiagam';
+    panel.className = 'no-print hidden bg-amber-50/90 border border-amber-300 rounded-xl p-3.5 shadow-sm';
+    panel.innerHTML = `
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div class="flex flex-wrap items-end gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-amber-950 mb-1">Peringkat Juara</label>
+            <select id="selectPeringkatPiagam" onchange="onUbahPeringkatPiagam()"
+              class="border border-amber-300 bg-white rounded-lg px-3 py-1.5 text-xs font-bold text-amber-900">
+              <option value="1">Juara 1 (Nilai Tertinggi)</option>
+              <option value="2">Juara 2</option>
+              <option value="3">Juara 3</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-amber-950 mb-1">Penerima Piagam (Otomatis Urutan Nilai)</label>
+            <select id="selectSiswaPiagam" onchange="renderPiagamJuaraDariPanel()"
+              class="border border-amber-300 bg-white rounded-lg px-3 py-1.5 text-xs font-semibold min-w-[230px]"></select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-amber-950 mb-1">Nomor Sertifikat</label>
+            <input type="text" id="inputNomorPiagam" value="421.5/100/SMKN.1-WKTB/XII/2026" oninput="renderPiagamJuaraDariPanel()"
+              class="border border-amber-300 bg-white rounded-lg px-3 py-1.5 text-xs font-medium min-w-[230px]" />
+          </div>
+        </div>
+        <div class="text-[11px] text-amber-900 font-medium" id="infoSkorJuaraPiagam"></div>
+      </div>
+    `;
+    tabCetak.insertBefore(panel, printArea);
+  }
+}
+
+function bukaPreviewPiagamJuaraKelas(peringkatDefault = 1) {
+  pastikanKontrolPiagamDiTabCetak();
+  const kelas = document.getElementById('filterKelasCetak')?.value;
+  if (!kelas) return;
+
+  const ranking = hitungPeringkatNilaiKelas(kelas);
+  const selSiswa = document.getElementById('selectSiswaPiagam');
+  const selRank = document.getElementById('selectPeringkatPiagam');
+  const panel = document.getElementById('panelKontrolPiagam');
+
+  if (panel) panel.classList.remove('hidden');
+  if (selRank) selRank.value = String(peringkatDefault);
+
+  if (selSiswa) {
+    selSiswa.innerHTML = ranking.map((r, idx) => {
+      const labelJuara = idx < 3 ? ` [Peringkat ${idx + 1}]` : '';
+      return `<option value="${r.nisn}">${idx + 1}. ${r.nama}${labelJuara} — Total: ${r.total} (Rata: ${r.rata.toFixed(2)})</option>`;
+    }).join('');
+
+    const targetIdx = Math.min(Math.max(0, peringkatDefault - 1), ranking.length - 1);
+    if (ranking[targetIdx]) {
+      selSiswa.value = ranking[targetIdx].nisn;
+    }
+  }
+
+  renderPiagamJuaraDariPanel();
+}
+
+function onUbahPeringkatPiagam() {
+  const kelas = document.getElementById('filterKelasCetak')?.value;
+  const rank = parseInt(document.getElementById('selectPeringkatPiagam')?.value || '1', 10);
+  const ranking = hitungPeringkatNilaiKelas(kelas);
+  const selSiswa = document.getElementById('selectSiswaPiagam');
+  const idx = Math.min(Math.max(0, rank - 1), ranking.length - 1);
+  if (selSiswa && ranking[idx]) {
+    selSiswa.value = ranking[idx].nisn;
+  }
+  renderPiagamJuaraDariPanel();
+}
+
+function renderPiagamJuaraDariPanel() {
+  const kelas = document.getElementById('filterKelasCetak')?.value;
+  const tahun = document.getElementById('globalTahun')?.value || '2026/2027';
+  const nisn = document.getElementById('selectSiswaPiagam')?.value;
+  const peringkat = parseInt(document.getElementById('selectPeringkatPiagam')?.value || '1', 10);
+  const nomorSurat = document.getElementById('inputNomorPiagam')?.value || '421.5/100/SMKN.1-WKTB/XII/2026';
+
+  const ranking = hitungPeringkatNilaiKelas(kelas);
+  const kandidat = ranking.find(r => r.nisn === nisn) || ranking[0];
+  const container = document.getElementById('printAreaContainer');
+  if (!kandidat || !container) return;
+
+  const infoEl = document.getElementById('infoSkorJuaraPiagam');
+  if (infoEl) {
+    infoEl.innerHTML = `Total Nilai Akhir: <b>${kandidat.total}</b> (${kandidat.count} mapel) • Rata-rata: <b>${kandidat.rata.toFixed(2)}</b>`;
+  }
+
+  const walasObj = state.raporWaliKelas[`${tahun}|${kelas}`] || {
+    nama_wali_kelas: state.user?.role === 'WALI_KELAS' ? state.user.nama : '........................................',
+    nip_wali_kelas: state.user?.role === 'WALI_KELAS' ? state.user.nip : '-'
+  };
+
+  const tglInput = document.getElementById('inputTanggalCetak')?.value || 'Wakatobi, 20 Desember 2026';
+
+  container.innerHTML = RaporPrinter.buildPiagamPenghargaanA4HTML({
+    namaSiswa: kandidat.nama,
+    kelas,
+    peringkat,
+    tanggalPiagam: tglInput,
+    kepalaSekolah: state.kepalaSekolah,
+    waliKelas: walasObj,
+    nomorSurat
+  });
+}
+
+// Sembunyikan panel piagam saat kembali ke pratinjau Nilai Rapor F4 atau Sampul & Biodata F4
+const _origRenderPreviewRapor = renderPreviewRapor;
+renderPreviewRapor = function () {
+  pastikanKontrolPiagamDiTabCetak();
+  const panel = document.getElementById('panelKontrolPiagam');
+  if (panel) panel.classList.add('hidden');
+  _origRenderPreviewRapor();
+};
+
+const _origPreviewDokumenPelengkapSiswa = previewDokumenPelengkapSiswa;
+previewDokumenPelengkapSiswa = function () {
+  pastikanKontrolPiagamDiTabCetak();
+  const panel = document.getElementById('panelKontrolPiagam');
+  if (panel) panel.classList.add('hidden');
+  _origPreviewDokumenPelengkapSiswa();
+};
