@@ -2189,23 +2189,128 @@ function pastikanKontrolPiagamDiTabCetak() {
           <div>
             <label class="block text-[11px] font-bold text-amber-950 mb-1">Penerima Piagam (Otomatis Urutan Nilai)</label>
             <select id="selectSiswaPiagam" onchange="renderPiagamJuaraDariPanel()"
-              class="border border-amber-300 bg-white rounded-lg px-3 py-1.5 text-xs font-semibold min-w-[230px]"></select>
+              class="border border-amber-300 bg-white rounded-lg px-3 py-1.5 text-xs font-semibold min-w-[220px]"></select>
           </div>
           <div>
             <label class="block text-[11px] font-bold text-amber-950 mb-1">Tempat &amp; Tanggal Piagam</label>
             <input type="text" id="inputTanggalPiagam" value="Wakatobi, 19 Desember 2026" oninput="renderPiagamJuaraDariPanel()"
-              class="border border-amber-300 bg-white rounded-lg px-3 py-1.5 text-xs font-medium min-w-[200px]" />
+              class="border border-amber-300 bg-white rounded-lg px-3 py-1.5 text-xs font-medium min-w-[195px]" />
           </div>
           <div>
             <label class="block text-[11px] font-bold text-amber-950 mb-1">Nomor Sertifikat</label>
             <input type="text" id="inputNomorPiagam" value="421.5/100/SMKN.1-WKTB/XII/2026" oninput="renderPiagamJuaraDariPanel()"
-              class="border border-amber-300 bg-white rounded-lg px-3 py-1.5 text-xs font-medium min-w-[225px]" />
+              class="border border-amber-300 bg-white rounded-lg px-3 py-1.5 text-xs font-medium min-w-[215px]" />
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="btnUnduhPiagamPng" onclick="unduhPiagamSebagaiGambar('png')"
+              class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm flex items-center gap-1.5">
+              <span>🖼️ Unduh PNG</span>
+            </button>
+            <button type="button" id="btnUnduhPiagamJpg" onclick="unduhPiagamSebagaiGambar('jpeg')"
+              class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg shadow-sm flex items-center gap-1.5">
+              <span>📷 Unduh JPG</span>
+            </button>
           </div>
         </div>
         <div class="text-[11px] text-amber-900 font-medium" id="infoSkorJuaraPiagam"></div>
       </div>
     `;
     tabCetak.insertBefore(panel, printArea);
+  }
+}
+
+function pastikanHtml2CanvasSiap() {
+  return new Promise((resolve, reject) => {
+    if (typeof window.html2canvas === 'function') {
+      resolve(window.html2canvas);
+      return;
+    }
+    const existing = document.getElementById('cdnHtml2Canvas');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(window.html2canvas));
+      existing.addEventListener('error', reject);
+      return;
+    }
+    const script = document.createElement('script');
+    script.id = 'cdnHtml2Canvas';
+    script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+    script.onload = () => resolve(window.html2canvas);
+    script.onerror = () => reject(new Error('Gagal memuat modul html2canvas. Periksa koneksi internet.'));
+    document.head.appendChild(script);
+  });
+}
+
+async function unduhPiagamSebagaiGambar(format = 'png') {
+  const piagamEl = document.querySelector('#printAreaContainer .piagam-a4-page');
+  if (!piagamEl) {
+    alert('Pratinjau piagam belum tampil. Klik tombol "Piagam Juara (A4)" terlebih dahulu.');
+    return;
+  }
+
+  const btnPng = document.getElementById('btnUnduhPiagamPng');
+  const btnJpg = document.getElementById('btnUnduhPiagamJpg');
+  const labelPngAsli = btnPng ? btnPng.innerHTML : '';
+  const labelJpgAsli = btnJpg ? btnJpg.innerHTML : '';
+
+  try {
+    if (btnPng) { btnPng.disabled = true; btnPng.innerHTML = '⏳ Memproses...'; }
+    if (btnJpg) { btnJpg.disabled = true; btnJpg.innerHTML = '⏳ Memproses...'; }
+
+    const html2canvasFn = await pastikanHtml2CanvasSiap();
+
+    // Tunggu seluruh gambar (logo daerah, logo sekolah, logo juara) selesai dimuat
+    const imgs = Array.from(piagamEl.querySelectorAll('img'));
+    await Promise.all(imgs.map(img => {
+      if (img.complete) return Promise.resolve();
+      return new Promise(res => {
+        img.onload = res;
+        img.onerror = res;
+      });
+    }));
+
+    const prevShadow = piagamEl.style.boxShadow;
+    const prevMargin = piagamEl.style.margin;
+    piagamEl.style.boxShadow = 'none';
+    piagamEl.style.margin = '0';
+
+    const canvas = await html2canvasFn(piagamEl, {
+      scale: 2.5,
+      useCORS: true,
+      allowTaint: true,
+      backgroundColor: '#fcfcfa',
+      logging: false
+    });
+
+    piagamEl.style.boxShadow = prevShadow;
+    piagamEl.style.margin = prevMargin;
+
+    const peringkat = document.getElementById('selectPeringkatPiagam')?.value || '1';
+    const selSiswa = document.getElementById('selectSiswaPiagam');
+    const teksOpsi = selSiswa?.options[selSiswa.selectedIndex]?.text || 'Siswa';
+    const namaBersih = teksOpsi
+      .replace(/^\d+\.\s*/, '')
+      .split('[')[0]
+      .split('—')[0]
+      .trim()
+      .replace(/[^a-zA-Z0-9\s]/g, '')
+      .replace(/\s+/g, '_');
+
+    const ekstensi = format === 'jpeg' ? 'jpg' : 'png';
+    const mimeType = format === 'jpeg' ? 'image/jpeg' : 'image/png';
+    const dataUrl = canvas.toDataURL(mimeType, 0.96);
+
+    const link = document.createElement('a');
+    link.download = `Piagam_Juara_${peringkat}_${namaBersih || 'Siswa'}.${ekstensi}`;
+    link.href = dataUrl;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  } catch (err) {
+    console.error(err);
+    alert('Gagal mengunduh gambar piagam: ' + (err.message || err));
+  } finally {
+    if (btnPng) { btnPng.disabled = false; btnPng.innerHTML = labelPngAsli; }
+    if (btnJpg) { btnJpg.disabled = false; btnJpg.innerHTML = labelJpgAsli; }
   }
 }
 
