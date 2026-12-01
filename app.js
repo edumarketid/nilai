@@ -2258,10 +2258,10 @@ async function unduhPiagamSebagaiGambar(format = 'png') {
 
     const html2canvasFn = await pastikanHtml2CanvasSiap();
 
-    // Tunggu seluruh gambar (logo daerah, logo sekolah, logo juara) selesai dimuat
+    // Tunggu seluruh gambar (ornamen sudut, logo daerah, logo sekolah, logo juara) selesai dimuat
     const imgs = Array.from(piagamEl.querySelectorAll('img'));
     await Promise.all(imgs.map(img => {
-      if (img.complete) return Promise.resolve();
+      if (img.complete && img.naturalWidth > 0) return Promise.resolve();
       return new Promise(res => {
         img.onload = res;
         img.onerror = res;
@@ -2277,7 +2277,11 @@ async function unduhPiagamSebagaiGambar(format = 'png') {
       scale: 2.5,
       useCORS: true,
       allowTaint: true,
-      backgroundColor: '#fcfcfa',
+      backgroundColor: '#fdfcf8',
+      scrollX: 0,
+      scrollY: 0,
+      width: piagamEl.offsetWidth,
+      height: piagamEl.offsetHeight,
       logging: false
     });
 
