@@ -2414,3 +2414,123 @@ previewDokumenPelengkapSiswa = function () {
   if (panel) panel.classList.add('hidden');
   _origPreviewDokumenPelengkapSiswa();
 };
+// ================= FITUR CETAK LEGER NILAI KOLEKTIF PDF (F4 LANDSCAPE BERKOP SEKOLAH) =================
+function pastikanTombolCetakLegerPDF() {
+  const btnCsv = document.querySelector('#tab-rekap button[onclick="exportLegerCSV()"]');
+  if (!btnCsv || document.getElementById('btnCetakLegerPDF')) return;
+
+  const btnPdf = document.createElement('button');
+  btnPdf.type = 'button';
+  btnPdf.id = 'btnCetakLegerPDF';
+  btnPdf.onclick = cetakLegerKolektifPDF;
+  btnPdf.className = 'flex-1 sm:flex-initial px-3.5 py-2 bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-semibold rounded-lg shadow-sm flex items-center justify-center gap-1.5';
+  btnPdf.innerHTML = '<span>🖨️ Cetak Leger PDF (F4)</span>';
+  btnCsv.parentElement.appendChild(btnPdf);
+}
+
+const _origRenderRekapWaliKelas = renderRekapWaliKelas;
+renderRekapWaliKelas = function () {
+  _origRenderRekapWaliKelas();
+  pastikanTombolCetakLegerPDF();
+};
+
+function cetakLegerKolektifPDF() {
+  if (typeof RaporPrinter === 'undefined' || typeof RaporPrinter.buildLegerNilaiKolektifF4HTML !== 'function') {
+    Utils.showToast('Modul cetak print_rapor.js belum termuat terbaru. Tekan Ctrl + Shift + R.', true);
+    return;
+  }
+
+  const tahun = document.getElementById('globalTahun')?.value || '2026/2027';
+  const semester = document.getElementById('globalSemester')?.value || 'Ganjil';
+  const kelas = document.getElementById('filterKelasRekap')?.value;
+  if (!kelas) {
+    Utils.showToast('Pilih kelas terlebih dahulu.', true);
+    return;
+  }
+
+  const mapelSusunan = getMapelSusunanByKelas(kelas);
+  const siswaKelas = state.siswa
+    .filter(s => normStr(Utils.getSiswaKelas(s)) === normStr(kelas))
+    .sort((a, b) => Utils.getSiswaNama(a).localeCompare(Utils.getSiswaNama(b), 'id'));
+
+  if (siswaKelas.length === 0) {
+    Utils.showToast(`Tidak ada data siswa pada kelas ${kelas}.`, true);
+    return;
+  }
+
+  // Susun baris nilai + ketidakhadiran setiap siswa
+  const rowsData = siswaKelas.map((s, idx) => {
+    const nisn = Utils.getSiswaNISN(s);
+    const nama = Utils.getSiswaNama(s);
+    const nilaiMapel = {};
+    let jumlah = 0;
+    let count = 0;
+
+    mapelSusunan.forEach(m => {
+      const nObj = cariNilaiSiswaUntukMapel(tahun, semester, kelas, nisn, m.kode_mapel, m.nama_mapel_cetak, nama);
+      const val = Number(nObj?.nilai_akhir_bulat || 0);
+      nilaiMapel[m.kode_mapel] = val;
+      if (val > 0) {
+        jumlah += val;
+        count++;
+      }
+    });
+
+    const pelengkap = state.raporPelengkap[`${tahun}|${semester}|${kelas}|${nisn}`];
+    const abs = pelengkap
+      ? { sakit: pelengkap.sakit ?? 0, izin: pelengkap.izin ?? 0, alpa: pelengkap.tanpa_keterangan ?? 0 }
+      : hitungAbsensiDariServer(s);
+
+    return {
+      noUrut: idx + 1,
+      nisn,
+      nama,
+      nilaiMapel,
+      jumlah,
+      count,
+      rata: count > 0 ? jumlah / count : 0,
+      peringkat: 0,
+      sakit: abs.sakit,
+      izin: abs.izin,
+      alpa: abs.alpa
+    };
+  });
+
+  // Hitung peringkat kelas berdasarkan jumlah nilai tertinggi lalu rata-rata
+  const sortedForRank = [...rowsData].sort((a, b) => (b.jumlah - a.jumlah) || (b.rata - a.rata));
+  sortedForRank.forEach((item, rankIdx) => {
+    item.peringkat = rankIdx + 1;
+  });
+
+  const printArea = document.getElementById('printAreaContainer');
+  if (!printArea) return;
+
+  // Pastikan wadah print terlihat sementara saat dialog cetak PDF dibuka
+  const tabCetak = document.getElementById('tab-cetak');
+  const tabCetakWasHidden = tabCetak ? tabCetak.classList.contains('hidden') : false;
+  const prevPrintHTML = printArea.innerHTML;
+
+  const walasObj = state.raporWaliKelas[`${tahun}|${kelas}`];
+  const tglCetak = document.getElementById('inputTanggalCetak')?.value || 'Wakatobi, 19 Desember 2026';
+
+  printArea.innerHTML = RaporPrinter.buildLegerNilaiKolektifF4HTML({
+    kelas,
+    faseLabel: Utils.getLabelFase(Utils.deteksiFaseKelompok(kelas)),
+    semester,
+    tahun,
+    mapelSusunan,
+    rowsData,
+    walasObj,
+    kepalaSekolah: state.kepalaSekolah,
+    tglCetak
+  });
+
+  if (tabCetakWasHidden) tabCetak.classList.remove('hidden');
+
+  setTimeout(() => {
+    window.print();
+    if (tabCetakWasHidden) tabCetak.classList.add('hidden');
+    printArea.innerHTML = prevPrintHTML;
+    RaporPrinter.setPageOrientationMode('F4');
+  }, 220);
+}
