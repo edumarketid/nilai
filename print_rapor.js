@@ -594,13 +594,13 @@ const RaporPrinter = {
           <table class="biodata-table" style="font-size: 11pt; line-height: 2.1;">
             <tr><td style="width: 34%;">Nama Sekolah</td><td style="width: 4%;">:</td><td><b>SMKN 1 WAKATOBI</b></td></tr>
             <tr><td>NPSN / NSS</td><td>:</td><td>40404230 / 401200604001</td></tr>
-            <tr><td>Alamat</td><td>:</td><td>JL. MENARA WAHA NO. 68 WANGI - WANGI</td></tr>
-            <tr><td></td><td></td><td>Kode Pos 93791 Telp. 085240522955</td></tr>
+            <tr><td>Alamat</td><td>:</td><td>Jl. Menara Waha No. 68 Kec. Wangi-Wangi</td></tr>
+            <tr><td></td><td></td><td>Kode Pos 93791 Telp. 085256307754</td></tr>
             <tr><td>Kelurahan</td><td>:</td><td>Wapia Pia</td></tr>
             <tr><td>Kecamatan</td><td>:</td><td>Wangi-Wangi</td></tr>
             <tr><td>Kabupaten/Kota</td><td>:</td><td>Wakatobi</td></tr>
             <tr><td>Provinsi</td><td>:</td><td>Sulawesi Tenggara</td></tr>
-            <tr><td>Website</td><td>:</td><td>http://www.smkn1wakatobi.sch.id</td></tr>
+            <tr><td>Website</td><td>:</td><td>www.smknegeri1wakatobi.sch.id</td></tr>
             <tr><td>Email</td><td>:</td><td>wangiwangismk274@gmail.com</td></tr>
           </table>
         </div>
