@@ -1,4 +1,4 @@
-// print_rapor.js - Modul Pembuat Layout Cetak Rapor F4 (2 Halaman Nilai + 3 Halaman Pelengkap)
+// print_rapor.js - Modul Layout Cetak Rapor F4 (2 Hal), Pelengkap F4 (3 Hal) & Piagam Juara A4 Landscape
 const RaporPrinter = {
   ensurePrintFixStyle() {
     if (document.getElementById('raporPrintFixStyle')) return;
@@ -48,14 +48,162 @@ const RaporPrinter = {
         padding: 2px 4px;
         vertical-align: top;
       }
+
+      /* ===== STYLE SERTIFIKAT PENGHARGAAN JUARA KELAS (A4 LANDSCAPE) ===== */
+      .piagam-a4-page {
+        position: relative;
+        width: 297mm;
+        height: 210mm;
+        margin: 0 auto;
+        background-color: #fcfcfa;
+        background-image:
+          radial-gradient(ellipse at 18% 22%, rgba(215, 220, 228, 0.35) 0%, transparent 52%),
+          radial-gradient(ellipse at 82% 76%, rgba(215, 220, 228, 0.32) 0%, transparent 50%),
+          linear-gradient(135deg, rgba(235, 238, 242, 0.45) 0%, rgba(255, 255, 255, 0.9) 48%, rgba(232, 236, 242, 0.45) 100%);
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+        overflow: hidden;
+        box-sizing: border-box;
+        font-family: 'Times New Roman', Georgia, serif;
+        color: #111827;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .piagam-outer-gold {
+        position: absolute;
+        inset: 10.5mm;
+        border: 2.4px solid #c9972c;
+        z-index: 2;
+        pointer-events: none;
+      }
+      .piagam-inner-gold {
+        position: absolute;
+        inset: 12.2mm;
+        border: 0.9px solid #dfc06c;
+        z-index: 2;
+        pointer-events: none;
+      }
+      .piagam-content {
+        position: relative;
+        z-index: 5;
+        width: 100%;
+        height: 100%;
+        padding: 16mm 24mm 12mm 24mm;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+      }
+      .piagam-title-main {
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 37pt;
+        font-weight: 700;
+        letter-spacing: 3.5px;
+        color: #0e3a7d;
+        line-height: 1.05;
+        text-shadow: 1px 1px 0px #061c42, 0 2px 4px rgba(14, 58, 125, 0.18);
+        margin: 0;
+      }
+      .piagam-title-sub {
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 17.5pt;
+        font-weight: 700;
+        letter-spacing: 3px;
+        color: #b88b1e;
+        margin-top: 2mm;
+        text-shadow: 0.6px 0.6px 0px #7a5908;
+      }
+      .piagam-given-label {
+        font-family: 'Times New Roman', Georgia, serif;
+        font-size: 13pt;
+        color: #111827;
+        margin-top: 4.5mm;
+      }
+      .piagam-student-name {
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 29pt;
+        font-weight: 700;
+        color: #0e3a7d;
+        margin-top: 2.5mm;
+        line-height: 1.15;
+        text-shadow: 0.7px 0.7px 0px #061c42;
+      }
+      .piagam-rank-pill {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 78mm;
+        padding: 2mm 14mm;
+        margin-top: 3.5mm;
+        border: 1.3px solid #c9972c;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.78);
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 21pt;
+        font-weight: 700;
+        color: #b88b1e;
+        text-shadow: 0.6px 0.6px 0px #785707;
+      }
+      .piagam-rank-pill::before {
+        content: '';
+        position: absolute;
+        inset: 1.1mm;
+        border: 0.8px solid #dfc06c;
+        border-radius: 999px;
+        pointer-events: none;
+      }
+      .piagam-desc {
+        max-width: 212mm;
+        margin-top: 4.5mm;
+        font-family: 'Times New Roman', Georgia, serif;
+        font-size: 13pt;
+        line-height: 1.42;
+        color: #111827;
+      }
+      .piagam-date {
+        margin-top: 2.2mm;
+        font-family: 'Times New Roman', Georgia, serif;
+        font-size: 12.5pt;
+        color: #b88b1e;
+        font-weight: 600;
+      }
+      .piagam-sign-grid {
+        width: 100%;
+        margin-top: 1.5mm;
+        display: grid;
+        grid-template-columns: 1fr 34mm 1fr;
+        align-items: end;
+        padding: 0 12mm;
+        box-sizing: border-box;
+      }
+      .piagam-sign-role {
+        font-size: 12.5pt;
+        color: #b88b1e;
+        font-weight: 600;
+        margin-bottom: 16.5mm;
+      }
+      .piagam-sign-name {
+        font-size: 12pt;
+        color: #0e3a7d;
+        font-weight: 600;
+        line-height: 1.32;
+      }
+      .piagam-nomor {
+        position: absolute;
+        right: 15mm;
+        bottom: 4.2mm;
+        z-index: 6;
+        font-family: 'Times New Roman', Georgia, serif;
+        font-size: 10pt;
+        color: #1f2937;
+      }
+
       @media print {
-        @page {
-          size: 215mm 330mm;
-          margin: 0;
-        }
         html, body {
           margin: 0 !important;
           padding: 0 !important;
+          background: #fff !important;
         }
         .f4-page {
           width: 215mm !important;
@@ -76,9 +224,38 @@ const RaporPrinter = {
           page-break-before: always !important;
           break-before: page !important;
         }
+        .piagam-a4-page {
+          width: 297mm !important;
+          height: 209.5mm !important;
+          min-height: 209.5mm !important;
+          max-height: 209.5mm !important;
+          margin: 0 !important;
+          box-shadow: none !important;
+          page-break-after: auto !important;
+          break-after: auto !important;
+        }
+        .piagam-a4-page:not(:first-child) {
+          page-break-before: always !important;
+          break-before: page !important;
+        }
       }
     `;
     document.head.appendChild(style);
+  },
+
+  setPageOrientationMode(mode = 'F4') {
+    this.ensurePrintFixStyle();
+    let pageRule = document.getElementById('raporDynamicPageRule');
+    if (!pageRule) {
+      pageRule = document.createElement('style');
+      pageRule.id = 'raporDynamicPageRule';
+      document.head.appendChild(pageRule);
+    }
+    if (mode === 'PIAGAM_A4') {
+      pageRule.textContent = `@media print { @page { size: A4 landscape; margin: 0; } }`;
+    } else {
+      pageRule.textContent = `@media print { @page { size: 215mm 330mm; margin: 0; } }`;
+    }
   },
 
   formatTanggalIndo(tglStr) {
@@ -91,6 +268,13 @@ const RaporPrinter = {
       return `${parseInt(m[3], 10)} ${bulan[idx] || m[2]} ${m[1]}`;
     }
     return s;
+  },
+
+  formatNamaTitleCase(nama) {
+    return String(nama || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\b\w/g, c => c.toUpperCase());
   },
 
   buildIdentitasHeaderHTML(siswa, kelas, semester, tahun, alamatSekolah) {
@@ -131,7 +315,7 @@ const RaporPrinter = {
   },
 
   buildRaporDuaHalamanHTML(siswa, ctx) {
-    this.ensurePrintFixStyle();
+    this.setPageOrientationMode('F4');
 
     const { tahun, semester, alamatSekolah, mapelSusunan, pelengkap, absAuto, walasObj, kepalaSekolah, tglCetakDefault, getNilaiFn } = ctx;
     const kelas = Utils.getSiswaKelas(siswa);
@@ -288,7 +472,7 @@ const RaporPrinter = {
 
   // ================= 3 HALAMAN DOKUMEN PELENGKAP (SAMPUL, IDENTITAS SEKOLAH, BIODATA) =================
   buildDokumenPelengkapTigaHalamanHTML(siswa, dapo, kepalaSekolah) {
-    this.ensurePrintFixStyle();
+    this.setPageOrientationMode('F4');
 
     const d = dapo || {};
     const nama = (d.nama || Utils.getSiswaNama(siswa)).toUpperCase();
@@ -322,7 +506,6 @@ const RaporPrinter = {
     const hpWali = d.hp_wali || '-';
     const pekWali = d.pekerjaan_wali || '-';
 
-    // HALAMAN 1: SAMPUL RAPOR
     const halSampul = `
       <div class="f4-page">
         <div class="pelengkap-border-frame" style="text-align:center;">
@@ -331,7 +514,7 @@ const RaporPrinter = {
             <div style="font-size: 15pt; font-weight: bold; letter-spacing: 0.5px;">RAPOR PESERTA DIDIK</div>
             <div style="font-size: 14pt; font-weight: bold; margin-top: 3mm;">SEKOLAH MENENGAH KEJURUAN</div>
             <div style="font-size: 14pt; font-weight: bold; margin-top: 3mm;">(SMK)</div>
-            <img src="icon-sekolah.png" onerror="this.style.display='none'" alt="Logo SMKN 1 Wakatobi" style="width: 38mm; height: 38mm; object-fit: contain; margin: 14mm auto 0 auto;" />
+            <img src="logo-sekolah.png" onerror="this.onerror=null;this.src='icon-nilai.png';" alt="Logo SMKN 1 Wakatobi" style="width: 38mm; height: 38mm; object-fit: contain; margin: 14mm auto 0 auto;" />
           </div>
 
           <div style="width: 78%; margin: 0 auto;">
@@ -358,7 +541,6 @@ const RaporPrinter = {
       </div>
     `;
 
-    // HALAMAN 2: IDENTITAS SEKOLAH
     const halIdentitasSekolah = `
       <div class="f4-page f4-page-break">
         <div style="padding: 8mm 10mm;">
@@ -371,13 +553,13 @@ const RaporPrinter = {
           <table class="biodata-table" style="font-size: 11pt; line-height: 2.1;">
             <tr><td style="width: 34%;">Nama Sekolah</td><td style="width: 4%;">:</td><td><b>SMKN 1 WAKATOBI</b></td></tr>
             <tr><td>NPSN / NSS</td><td>:</td><td>40404230 / 401200604001</td></tr>
-            <tr><td>Alamat</td><td>:</td><td>Jl. Menara Waha No. 68 Wangi-Wangi</td></tr>
+            <tr><td>Alamat</td><td>:</td><td>JL. MENARA WAHA NO. 68 WANGI - WANGI</td></tr>
             <tr><td></td><td></td><td>Kode Pos 93791 Telp. 085240522955</td></tr>
             <tr><td>Kelurahan</td><td>:</td><td>Wapia Pia</td></tr>
             <tr><td>Kecamatan</td><td>:</td><td>Wangi-Wangi</td></tr>
             <tr><td>Kabupaten/Kota</td><td>:</td><td>Wakatobi</td></tr>
             <tr><td>Provinsi</td><td>:</td><td>Sulawesi Tenggara</td></tr>
-            <tr><td>Website</td><td>:</td><td>www.smknegeri1wakatobi.sch.id</td></tr>
+            <tr><td>Website</td><td>:</td><td>http://www.smkn1wakatobi.sch.id</td></tr>
             <tr><td>Email</td><td>:</td><td>wangiwangismk274@gmail.com</td></tr>
           </table>
         </div>
@@ -388,7 +570,6 @@ const RaporPrinter = {
       </div>
     `;
 
-    // HALAMAN 3: KETERANGAN TENTANG DIRI PESERTA DIDIK
     const halBiodata = `
       <div class="f4-page f4-page-break">
         <div style="padding: 4mm 8mm;">
@@ -445,5 +626,162 @@ const RaporPrinter = {
     `;
 
     return halSampul + halIdentitasSekolah + halBiodata;
+  },
+
+  // ================= SERTIFIKAT PENGHARGAAN JUARA KELAS (A4 LANDSCAPE BIRU-EMAS) =================
+  buildPiagamPenghargaanA4HTML(opt) {
+    this.setPageOrientationMode('PIAGAM_A4');
+
+    const namaSiswa = this.formatNamaTitleCase(opt.namaSiswa || 'Nama Peserta Didik');
+    const kelas = String(opt.kelas || '-').trim();
+    const peringkatAngka = parseInt(opt.peringkat || 1, 10) || 1;
+    const kataPeringkatMap = {
+      1: 'pertama',
+      2: 'kedua',
+      3: 'ketiga',
+      4: 'keempat',
+      5: 'kelima'
+    };
+    const kataPeringkat = kataPeringkatMap[peringkatAngka] || `ke-${peringkatAngka}`;
+
+    // Hapus awalan nama kota ("Wakatobi, ") jika ada agar sesuai format tanggal di tengah piagam
+    const rawTanggal = String(opt.tanggalPiagam || '20 Desember 2026').trim();
+    const tanggalTengah = rawTanggal.replace(/^[A-Za-z\s]+,\s*/, '');
+
+    const kepsekNama = opt.kepalaSekolah?.nama || 'NUDDIN MAJIDO, S.Pd., M.Pd.';
+    const kepsekNip = opt.kepalaSekolah?.nip || '197712092005021005';
+    const walasNama = opt.waliKelas?.nama_wali_kelas || '........................................';
+    const walasNip = opt.waliKelas?.nip_wali_kelas || '-';
+    const nomorSurat = String(opt.nomorSurat || '421.5/100/SMKN.1-WKTB/XII/2026').trim();
+
+    return `
+      <div class="piagam-a4-page">
+        <!-- Ornamen Lengkungan Biru-Emas Sudut Kanan Atas (SVG Presisi) -->
+        <svg viewBox="0 0 420 260" style="position:absolute; top:0; right:0; width:112mm; height:69mm; z-index:3; pointer-events:none;">
+          <defs>
+            <linearGradient id="blueCornerTop" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#17469e"/>
+              <stop offset="55%" stop-color="#0a2968"/>
+              <stop offset="100%" stop-color="#051740"/>
+            </linearGradient>
+            <linearGradient id="goldRibbonTop" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#f5df94"/>
+              <stop offset="45%" stop-color="#c99629"/>
+              <stop offset="100%" stop-color="#8c630c"/>
+            </linearGradient>
+          </defs>
+          <!-- Pita Emas Luar -->
+          <path d="M 95 0 C 175 18, 320 95, 420 225 L 420 198 C 330 78, 198 12, 128 0 Z" fill="url(#goldRibbonTop)"/>
+          <!-- Bidang Biru Navy Utama -->
+          <path d="M 122 0 L 420 0 L 420 202 C 332 82, 200 14, 122 0 Z" fill="url(#blueCornerTop)"/>
+          <!-- Aksen Pita Emas Dalam -->
+          <path d="M 215 0 C 275 30, 355 82, 420 155 L 420 143 C 360 74, 285 25, 232 0 Z" fill="url(#goldRibbonTop)" opacity="0.92"/>
+        </svg>
+
+        <!-- Ornamen Lengkungan Biru-Emas Sudut Kiri Bawah (SVG Presisi) -->
+        <svg viewBox="0 0 420 260" style="position:absolute; bottom:0; left:0; width:112mm; height:69mm; z-index:3; pointer-events:none;">
+          <defs>
+            <linearGradient id="blueCornerBot" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#051740"/>
+              <stop offset="50%" stop-color="#0a2968"/>
+              <stop offset="100%" stop-color="#17469e"/>
+            </linearGradient>
+            <linearGradient id="goldRibbonBot" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#8c630c"/>
+              <stop offset="50%" stop-color="#c99629"/>
+              <stop offset="100%" stop-color="#f5df94"/>
+            </linearGradient>
+          </defs>
+          <!-- Pita Emas Luar -->
+          <path d="M 0 35 C 100 165, 245 242, 325 260 L 292 260 C 222 248, 90 182, 0 62 Z" fill="url(#goldRibbonBot)"/>
+          <!-- Bidang Biru Navy Utama -->
+          <path d="M 0 58 C 88 178, 220 246, 298 260 L 0 260 Z" fill="url(#blueCornerBot)"/>
+          <!-- Aksen Pita Emas Dalam -->
+          <path d="M 0 105 C 65 178, 145 230, 205 260 L 188 260 C 135 235, 60 186, 0 117 Z" fill="url(#goldRibbonBot)" opacity="0.92"/>
+        </svg>
+
+        <!-- Bingkai Garis Ganda Emas -->
+        <div class="piagam-outer-gold"></div>
+        <div class="piagam-inner-gold"></div>
+
+        <!-- Logo Kiri: Provinsi Sulawesi Tenggara (logo-daerah.png) -->
+        <img src="logo-daerah.png" onerror="this.style.visibility='hidden'" alt="Logo Daerah"
+          style="position:absolute; top:20mm; left:24mm; width:27mm; height:27mm; object-fit:contain; z-index:6;" />
+
+        <!-- Logo Kanan: SMKN 1 Wakatobi (logo-sekolah.png) -->
+        <img src="logo-sekolah.png" onerror="this.onerror=null;this.src='icon-nilai.png';" alt="Logo Sekolah"
+          style="position:absolute; top:20mm; right:24mm; width:27mm; height:27mm; object-fit:contain; z-index:6;" />
+
+        <!-- Konten Tengah Sertifikat -->
+        <div class="piagam-content">
+          <h1 class="piagam-title-main">SERTIFIKAT</h1>
+          <div class="piagam-title-sub">PENGHARGAAN</div>
+
+          <div class="piagam-given-label">Sertifikat ini diberikan kepada :</div>
+
+          <div class="piagam-student-name">${namaSiswa}</div>
+
+          <div class="piagam-rank-pill">Juara ${peringkatAngka}</div>
+
+          <div class="piagam-desc">
+            Atas keberhasilan meraih prestasi akademik dengan memperoleh peringkat
+            <b>${kataPeringkat}</b> di kelas <b>${kelas}</b>. Semoga pencapaian ini menjadi motivasi untuk terus
+            belajar, berkembang dan meningkatkan prestasi.
+          </div>
+
+          <div class="piagam-date">${tanggalTengah}</div>
+
+          <!-- Area Tanda Tangan & Stempel Emas-Biru -->
+          <div class="piagam-sign-grid">
+            <div style="text-align:center;">
+              <div class="piagam-sign-role">Plt. Kepala Sekolah,</div>
+              <div class="piagam-sign-name">
+                ${kepsekNama}<br>
+                NIP. ${kepsekNip}
+              </div>
+            </div>
+
+            <!-- Emblem Medali Emas-Biru Tengah -->
+            <div style="display:flex; align-items:center; justify-content:center; padding-bottom:1mm;">
+              <svg viewBox="0 0 120 120" style="width:29mm; height:29mm;">
+                <defs>
+                  <linearGradient id="medalGold" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#f7e29c"/>
+                    <stop offset="50%" stop-color="#c99526"/>
+                    <stop offset="100%" stop-color="#8b6209"/>
+                  </linearGradient>
+                  <linearGradient id="medalBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#1849a3"/>
+                    <stop offset="100%" stop-color="#071e4f"/>
+                  </linearGradient>
+                </defs>
+                <circle cx="60" cy="60" r="56" fill="url(#medalGold)"/>
+                <circle cx="60" cy="60" r="49" fill="#fdfbf5"/>
+                <circle cx="60" cy="60" r="45" fill="none" stroke="url(#medalGold)" stroke-width="2.5"/>
+                <!-- Karangan Padi / Laurel Biru -->
+                <path d="M 38 88 C 22 72, 22 44, 42 26 C 32 45, 33 68, 46 84 Z" fill="url(#medalBlue)"/>
+                <path d="M 82 88 C 98 72, 98 44, 78 26 C 88 45, 87 68, 74 84 Z" fill="url(#medalBlue)"/>
+                <!-- Ikon Wisuda / Bintang Prestasi di Tengah -->
+                <polygon points="60,30 82,41 60,52 38,41" fill="url(#medalBlue)"/>
+                <path d="M 48 56 C 48 64, 72 64, 72 56 L 72 63 C 72 71, 48 71, 48 63 Z" fill="url(#medalBlue)"/>
+                <circle cx="60" cy="76" r="4.5" fill="url(#medalGold)"/>
+                <path d="M 52 86 L 60 78 L 68 86" fill="none" stroke="url(#medalBlue)" stroke-width="3.5" stroke-linecap="round"/>
+              </svg>
+            </div>
+
+            <div style="text-align:center;">
+              <div class="piagam-sign-role">Wali Kelas,</div>
+              <div class="piagam-sign-name">
+                ${walasNama}<br>
+                NIP. ${walasNip}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Nomor Surat Pojok Kanan Bawah -->
+        <div class="piagam-nomor">Nomor: ${nomorSurat}</div>
+      </div>
+    `;
   }
 };
