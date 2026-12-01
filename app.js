@@ -2525,10 +2525,12 @@ function cetakLegerKolektifPDF() {
     tglCetak
   });
 
-  if (tabCetakWasHidden) tabCetak.classList.remove('hidden');
+if (tabCetakWasHidden) tabCetak.classList.remove('hidden');
+  document.body.classList.add('printing-leger');
 
   setTimeout(() => {
     window.print();
+    document.body.classList.remove('printing-leger');
     if (tabCetakWasHidden) tabCetak.classList.add('hidden');
     printArea.innerHTML = prevPrintHTML;
     RaporPrinter.setPageOrientationMode('F4');
