@@ -153,11 +153,15 @@ const RaporPrinter = {
         pointer-events: none;
       }
       .piagam-desc {
-        max-width: 224mm;
+        max-width: 228mm;
         font-family: 'Times New Roman', Georgia, serif;
-        font-size: 15.5pt;
-        line-height: 1.48;
+        font-size: 15pt;
+        line-height: 1.46;
         color: #111827;
+      }
+      .piagam-desc b {
+        color: #000000;
+        font-weight: 700;
       }
       .piagam-date {
         font-family: 'Times New Roman', Georgia, serif;
@@ -272,6 +276,15 @@ const RaporPrinter = {
       .trim()
       .toLowerCase()
       .replace(/\b\w/g, c => c.toUpperCase());
+  },
+
+  formatAngkaIndo(val, desimal = 0) {
+    const num = Number(val);
+    if (!isFinite(num)) return '-';
+    return num.toLocaleString('id-ID', {
+      minimumFractionDigits: desimal,
+      maximumFractionDigits: desimal
+    });
   },
 
   buildIdentitasHeaderHTML(siswa, kelas, semester, tahun, alamatSekolah) {
@@ -641,7 +654,9 @@ const RaporPrinter = {
     };
     const kataPeringkat = kataPeringkatMap[peringkatAngka] || `ke-${peringkatAngka}`;
 
-    // Pilih file logo medali tengah sesuai peringkat (juara1.png, juara2.png, juara3.png)
+    const totalNilaiTeks = this.formatAngkaIndo(opt.totalNilai ?? 0, 0);
+    const rataNilaiTeks = this.formatAngkaIndo(opt.rataNilai ?? 0, 2);
+
     const logoJuaraFile = (peringkatAngka >= 1 && peringkatAngka <= 3)
       ? `juara${peringkatAngka}.png`
       : 'juara1.png';
@@ -722,14 +737,16 @@ const RaporPrinter = {
 
           <div class="piagam-desc">
             Atas keberhasilan meraih prestasi akademik dengan memperoleh peringkat
-            <b>${kataPeringkat}</b> di kelas <b>${kelas}</b>. Semoga pencapaian ini menjadi motivasi untuk terus
+            <b>${kataPeringkat}</b> di kelas <b>${kelas}</b> dengan total nilai akhir
+            <b style="color:#000000;">${totalNilaiTeks}</b> dan rata-rata
+            <b style="color:#000000;">${rataNilaiTeks}</b>. Semoga pencapaian ini menjadi motivasi untuk terus
             belajar, berkembang dan meningkatkan prestasi.
           </div>
 
           <div style="width: 100%;">
             <div class="piagam-date">${tanggalTengah}</div>
 
-            <!-- Area Tanda Tangan & Logo Juara Tengah (juara1.png / juara2.png / juara3.png) -->
+            <!-- Area Tanda Tangan & Logo Juara Tengah -->
             <div class="piagam-sign-grid">
               <div style="text-align:center;">
                 <div class="piagam-sign-role">Plt. Kepala Sekolah,</div>
@@ -739,7 +756,6 @@ const RaporPrinter = {
                 </div>
               </div>
 
-              <!-- Logo Piagam Juara 1 / 2 / 3 dari GitHub -->
               <div style="display:flex; align-items:center; justify-content:center; padding-bottom:0.5mm;">
                 <img src="${logoJuaraFile}" onerror="this.onerror=null;this.src='juara1.png';" alt="Logo Juara ${peringkatAngka}"
                   style="width:33mm; height:33mm; object-fit:contain;" />
