@@ -2272,6 +2272,8 @@ function renderPiagamJuaraDariPanel() {
     namaSiswa: kandidat.nama,
     kelas,
     peringkat,
+    totalNilai: kandidat.total,
+    rataNilai: kandidat.rata,
     tanggalPiagam: tglInput,
     kepalaSekolah: state.kepalaSekolah,
     waliKelas: walasObj,
