@@ -132,20 +132,13 @@ const RaporPrinter = {
       }
       .piagam-rank-pill {
         position: relative;
-        display: inline-block;
-        min-width: 84mm;
-        padding: 2.6mm 16mm 3mm 16mm;
+        display: table;
+        width: 86mm;
+        height: 12.8mm;
+        margin: 0 auto;
         border: 1.4px solid #c9972c;
         border-radius: 50px;
         background-color: #ffffff;
-        font-family: Georgia, 'Times New Roman', serif;
-        font-size: 21pt;
-        font-weight: 700;
-        line-height: 1;
-        text-align: center;
-        vertical-align: middle;
-        color: #b88b1e;
-        text-shadow: 0.6px 0.6px 0px #785707;
         box-sizing: border-box;
       }
       .piagam-rank-pill-inner {
@@ -154,6 +147,22 @@ const RaporPrinter = {
         border: 0.8px solid #dfc06c;
         border-radius: 50px;
         pointer-events: none;
+      }
+      .piagam-rank-pill-text {
+        position: relative;
+        z-index: 2;
+        display: table-cell;
+        width: 100%;
+        height: 100%;
+        text-align: center;
+        vertical-align: middle;
+        padding-bottom: 0.7mm;
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 21pt;
+        font-weight: 700;
+        line-height: 1;
+        color: #b88b1e;
+        text-shadow: 0.6px 0.6px 0px #785707;
       }
       .piagam-desc {
         max-width: 232mm;
@@ -272,7 +281,7 @@ const RaporPrinter = {
       if (!ctx) return;
       ctx.clearRect(0, 0, 840, 520);
       ctx.save();
-      ctx.scale(2, 2); // Koordinat 420 x 260 HD
+      ctx.scale(2, 2);
 
       const gTop = ctx.createLinearGradient(0, 0, 420, 260);
       gTop.addColorStop(0, '#f5df94');
@@ -284,7 +293,6 @@ const RaporPrinter = {
       bTop.addColorStop(0.55, '#0a2968');
       bTop.addColorStop(1, '#051740');
 
-      // Pita emas luar
       ctx.beginPath();
       ctx.moveTo(95, 0);
       ctx.bezierCurveTo(175, 18, 320, 95, 420, 225);
@@ -294,7 +302,6 @@ const RaporPrinter = {
       ctx.fillStyle = gTop;
       ctx.fill();
 
-      // Bidang biru utama
       ctx.beginPath();
       ctx.moveTo(122, 0);
       ctx.lineTo(420, 0);
@@ -304,7 +311,6 @@ const RaporPrinter = {
       ctx.fillStyle = bTop;
       ctx.fill();
 
-      // Pita emas dalam
       ctx.save();
       ctx.globalAlpha = 0.92;
       ctx.beginPath();
@@ -328,7 +334,7 @@ const RaporPrinter = {
       if (!ctx) return;
       ctx.clearRect(0, 0, 840, 520);
       ctx.save();
-      ctx.scale(2, 2); // Koordinat 420 x 260 HD
+      ctx.scale(2, 2);
 
       const gBot = ctx.createLinearGradient(0, 0, 420, 260);
       gBot.addColorStop(0, '#8c630c');
@@ -340,7 +346,6 @@ const RaporPrinter = {
       bBot.addColorStop(0.5, '#0a2968');
       bBot.addColorStop(1, '#17469e');
 
-      // Pita emas luar
       ctx.beginPath();
       ctx.moveTo(0, 35);
       ctx.bezierCurveTo(100, 165, 245, 242, 325, 260);
@@ -350,7 +355,6 @@ const RaporPrinter = {
       ctx.fillStyle = gBot;
       ctx.fill();
 
-      // Bidang biru utama
       ctx.beginPath();
       ctx.moveTo(0, 58);
       ctx.bezierCurveTo(88, 178, 220, 246, 298, 260);
@@ -359,7 +363,6 @@ const RaporPrinter = {
       ctx.fillStyle = bBot;
       ctx.fill();
 
-      // Pita emas dalam
       ctx.save();
       ctx.globalAlpha = 0.92;
       ctx.beginPath();
@@ -858,7 +861,7 @@ const RaporPrinter = {
 
           <div class="piagam-rank-pill">
             <span class="piagam-rank-pill-inner"></span>
-            <span style="position:relative; z-index:2; display:block; line-height:1;">Juara ${peringkatAngka}</span>
+            <span class="piagam-rank-pill-text">Juara ${peringkatAngka}</span>
           </div>
 
           <div class="piagam-desc">
