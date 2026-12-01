@@ -930,6 +930,7 @@ const RaporPrinter = {
   }
 };
 // ================= CETAK LEGER NILAI KOLEKTIF F4 LANDSCAPE BERKOP SEKOLAH =================
+// ================= CETAK LEGER NILAI KOLEKTIF F4 LANDSCAPE BERKOP SEKOLAH =================
 Object.assign(RaporPrinter, {
   setLegerF4LandscapeMode() {
     this.ensurePrintFixStyle();
@@ -939,7 +940,44 @@ Object.assign(RaporPrinter, {
       pageRule.id = 'raporDynamicPageRule';
       document.head.appendChild(pageRule);
     }
-    pageRule.textContent = `@media print { @page { size: 330mm 215mm; margin: 0; } }`;
+    pageRule.textContent = `
+      @media print {
+        @page {
+          size: 330mm 215mm !important;
+          margin: 0 !important;
+        }
+        body.printing-leger #mainApp > header,
+        body.printing-leger #toastBanner,
+        body.printing-leger main > section:not(#tab-cetak),
+        body.printing-leger #tab-cetak > *:not(#printAreaContainer) {
+          display: none !important;
+        }
+        body.printing-leger #mainApp,
+        body.printing-leger main,
+        body.printing-leger #tab-cetak,
+        body.printing-leger #printAreaContainer {
+          display: block !important;
+          padding: 0 !important;
+          margin: 0 !important;
+          max-width: none !important;
+          width: 100% !important;
+          overflow: visible !important;
+          background: #fff !important;
+        }
+        body.printing-leger .leger-f4-page {
+          width: 330mm !important;
+          height: 214mm !important;
+          min-height: 214mm !important;
+          max-height: 214mm !important;
+          margin: 0 !important;
+          box-shadow: none !important;
+          overflow: hidden !important;
+        }
+        body.printing-leger .leger-f4-page thead {
+          display: table-row-group !important;
+        }
+      }
+    `;
   },
 
   buildLegerNilaiKolektifF4HTML(opt) {
@@ -962,8 +1000,8 @@ Object.assign(RaporPrinter, {
     const kepsekNama = kepalaSekolah?.nama || 'NUDDIN MAJIDO, S.Pd., M.Pd.';
     const kepsekNip = kepalaSekolah?.nip || '197712092005021005';
 
-    // Bagi data siswa menjadi maksimal 22 baris per halaman agar muat rapi pada F4 Landscape tanpa terpotong
-    const ROWS_PER_PAGE = 22;
+    // Muat hingga 24 siswa dalam 1 halaman F4 Landscape penuh
+    const ROWS_PER_PAGE = 24;
     const chunks = [];
     for (let i = 0; i < rowsData.length; i += ROWS_PER_PAGE) {
       chunks.push(rowsData.slice(i, i + ROWS_PER_PAGE));
@@ -971,12 +1009,11 @@ Object.assign(RaporPrinter, {
     if (chunks.length === 0) chunks.push([]);
 
     const headerMapelHTML = mapelSusunan.map((m, idx) => `
-      <th style="border:1px solid #000; padding:3px 2px; font-size:7.5pt; line-height:1.15; text-align:center; vertical-align:middle; min-width:34px; max-width:52px; word-wrap:break-word;">
+      <th style="border:1px solid #000; padding:3px 2px; font-size:7.5pt; line-height:1.15; text-align:center; vertical-align:middle; min-width:34px; max-width:54px; word-wrap:break-word;">
         ${idx + 1}. ${m.nama_mapel_cetak}
       </th>
     `).join('');
 
-    // Hitung rata-rata per mata pelajaran untuk baris rekap terakhir
     const rataPerMapel = mapelSusunan.map((m) => {
       let sum = 0;
       let cnt = 0;
@@ -1126,18 +1163,6 @@ Object.assign(RaporPrinter, {
       `;
     }).join('');
 
-    return `
-      <style>
-        @media print {
-          .leger-f4-page {
-            width: 330mm !important;
-            height: 214mm !important;
-            margin: 0 !important;
-            box-shadow: none !important;
-          }
-        }
-      </style>
-      ${pagesHTML}
-    `;
+    return pagesHTML;
   }
 });
