@@ -1820,3 +1820,304 @@ function previewDokumenPelengkapSiswa() {
   const dapo = state.dapodikMap[normNISN(nisn)] || {};
   container.innerHTML = RaporPrinter.buildDokumenPelengkapTigaHalamanHTML(siswa, dapo, state.kepalaSekolah);
 }
+// ================= FITUR EDIT IDENTITAS & ALAMAT SISWA (TABEL DAPODIK_SISWA) UNTUK WALI KELAS =================
+function pastikanFormEditDapodikWaliKelas() {
+  const tabPelengkap = document.getElementById('tab-pelengkap');
+  if (!tabPelengkap || document.getElementById('cardEditDapodikWalas')) return;
+
+  const card = document.createElement('div');
+  card.id = 'cardEditDapodikWalas';
+  card.className = 'bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3';
+  card.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+      <div>
+        <h3 class="font-bold text-sm text-slate-800">4. Edit Biodata &amp; Alamat Peserta Didik (Dokumen Sampul &amp; Keterangan Diri Rapor)</h3>
+        <p class="text-[11px] text-slate-500">Perubahan di sini langsung menimpa data pada tabel <b>dapodik_siswa</b> tanpa mengubah tabel siswa utama.</p>
+      </div>
+      <button type="button" onclick="simpanEditDapodikWaliKelas()"
+        class="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-lg shadow">
+        Simpan Biodata ke dapodik_siswa
+      </button>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+      <div class="sm:col-span-2">
+        <label class="block font-semibold text-slate-600 mb-1">Nama Peserta Didik (Lengkap)</label>
+        <input type="text" id="dapoNama" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 font-semibold" />
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">NIPD / Nomor Induk</label>
+        <input type="text" id="dapoNipd" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" />
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">NISN (Kunci Data)</label>
+        <input type="text" id="dapoNisn" readonly class="w-full border border-slate-200 bg-slate-100 text-slate-600 rounded-lg px-2.5 py-1.5 font-mono" />
+      </div>
+
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Tempat Lahir</label>
+        <input type="text" id="dapoTempatLahir" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" />
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Tanggal Lahir (YYYY-MM-DD / Teks)</label>
+        <input type="text" id="dapoTanggalLahir" placeholder="Contoh: 2008-10-15" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" />
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Jenis Kelamin</label>
+        <select id="dapoJk" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white">
+          <option value="Laki-laki">Laki-laki</option>
+          <option value="Perempuan">Perempuan</option>
+        </select>
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Agama</label>
+        <input type="text" id="dapoAgama" value="Islam" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" />
+      </div>
+
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Status dalam Keluarga</label>
+        <input type="text" id="dapoStatusKel" value="Anak Kandung" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" />
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Anak Ke</label>
+        <input type="text" id="dapoAnakKe" value="1" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" />
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Nomor Telepon / HP Siswa</label>
+        <input type="text" id="dapoHp" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" />
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Sekolah Asal (SMP/MTs)</label>
+        <input type="text" id="dapoSekolahAsal" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" />
+      </div>
+
+      <!-- BAGIAN ALAMAT PESERTA DIDIK -->
+      <div class="sm:col-span-2">
+        <label class="block font-semibold text-blue-800 mb-1">Alamat Peserta Didik (Jalan / Lingkungan / Dusun)</label>
+        <input type="text" id="dapoAlamat" placeholder="Contoh: Jl. Poros Waha / Lingk. Wandoka" class="w-full border border-blue-300 bg-blue-50/30 rounded-lg px-2.5 py-1.5" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block font-semibold text-blue-800 mb-1">RT</label>
+          <input type="text" id="dapoRt" placeholder="0" class="w-full border border-blue-300 bg-blue-50/30 rounded-lg px-2.5 py-1.5 text-center" />
+        </div>
+        <div>
+          <label class="block font-semibold text-blue-800 mb-1">RW</label>
+          <input type="text" id="dapoRw" placeholder="0" class="w-full border border-blue-300 bg-blue-50/30 rounded-lg px-2.5 py-1.5 text-center" />
+        </div>
+      </div>
+      <div>
+        <label class="block font-semibold text-blue-800 mb-1">Kelurahan / Desa</label>
+        <input type="text" id="dapoKelurahan" placeholder="Contoh: Waha" class="w-full border border-blue-300 bg-blue-50/30 rounded-lg px-2.5 py-1.5" />
+      </div>
+
+      <div>
+        <label class="block font-semibold text-blue-800 mb-1">Kecamatan</label>
+        <input type="text" id="dapoKecamatan" placeholder="Contoh: Kec. Wangi-Wangi" class="w-full border border-blue-300 bg-blue-50/30 rounded-lg px-2.5 py-1.5" />
+      </div>
+      <div>
+        <label class="block font-semibold text-blue-800 mb-1">Kode Pos</label>
+        <input type="text" id="dapoKodePos" placeholder="93791" class="w-full border border-blue-300 bg-blue-50/30 rounded-lg px-2.5 py-1.5" />
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Diterima di Kelas</label>
+        <input type="text" id="dapoDiterimaKelas" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" />
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Tanggal Diterima</label>
+        <input type="text" id="dapoTglDiterima" placeholder="01 Juli 2026" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" />
+      </div>
+
+      <!-- DATA ORANG TUA & WALI -->
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Nama Ayah</label>
+        <input type="text" id="dapoNamaAyah" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" />
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Pekerjaan Ayah</label>
+        <input type="text" id="dapoPekAyah" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" />
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Nama Ibu</label>
+        <input type="text" id="dapoNamaIbu" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" />
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Pekerjaan Ibu</label>
+        <input type="text" id="dapoPekIbu" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" />
+      </div>
+
+      <div class="sm:col-span-3">
+        <div class="flex items-center justify-between mb-1">
+          <label class="font-semibold text-blue-800">Alamat Orang Tua</label>
+          <button type="button" onclick="salinAlamatSiswaKeOrtu()" class="text-[11px] text-blue-700 hover:underline font-semibold">
+            ↳ Samakan dengan Alamat Peserta Didik
+          </button>
+        </div>
+        <input type="text" id="dapoAlamatOrtu" class="w-full border border-blue-300 bg-blue-50/30 rounded-lg px-2.5 py-1.5" />
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Nomor HP Orang Tua</label>
+        <input type="text" id="dapoHpOrtu" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" />
+      </div>
+
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Nama Wali (Isi '-' jika tidak ada)</label>
+        <input type="text" id="dapoNamaWali" value="-" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" />
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Pekerjaan Wali</label>
+        <input type="text" id="dapoPekWali" value="-" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" />
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Alamat Wali</label>
+        <input type="text" id="dapoAlamatWali" value="-" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" />
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Nomor HP Wali</label>
+        <input type="text" id="dapoHpWali" value="-" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" />
+      </div>
+    </div>
+  `;
+
+  tabPelengkap.appendChild(card);
+}
+
+function susunAlamatGabunganDapodik() {
+  const jln = document.getElementById('dapoAlamat')?.value.trim() || '';
+  const rt = document.getElementById('dapoRt')?.value.trim() || '';
+  const rw = document.getElementById('dapoRw')?.value.trim() || '';
+  const kel = document.getElementById('dapoKelurahan')?.value.trim() || '';
+  const kec = document.getElementById('dapoKecamatan')?.value.trim() || '';
+  const pos = document.getElementById('dapoKodePos')?.value.trim() || '';
+
+  return [
+    jln,
+    (rt || rw) ? `RT ${rt || '0'} / RW ${rw || '0'}` : '',
+    kel,
+    kec,
+    pos ? `Kab. Wakatobi ${pos}` : ''
+  ].filter(Boolean).join(', ');
+}
+
+function salinAlamatSiswaKeOrtu() {
+  const gabungan = susunAlamatGabunganDapodik();
+  const el = document.getElementById('dapoAlamatOrtu');
+  if (el) el.value = gabungan;
+}
+
+function isiFormEditDapodikSiswa(nisn) {
+  pastikanFormEditDapodikWaliKelas();
+  if (!nisn) return;
+
+  const siswaObj = state.siswa.find(s => Utils.getSiswaNISN(s) === nisn) || {};
+  const d = state.dapodikMap[normNISN(nisn)] || {};
+  const kelas = d.rombel || Utils.getSiswaKelas(siswaObj) || '';
+
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.value = val ?? '';
+  };
+
+  setVal('dapoNama', d.nama || Utils.getSiswaNama(siswaObj) || '');
+  setVal('dapoNipd', d.nipd || Utils.getSiswaNIS(siswaObj) || '');
+  setVal('dapoNisn', d.nisn || nisn);
+  setVal('dapoTempatLahir', d.tempat_lahir || '');
+  setVal('dapoTanggalLahir', d.tanggal_lahir || '');
+  setVal('dapoJk', d.jk === 'Perempuan' ? 'Perempuan' : 'Laki-laki');
+  setVal('dapoAgama', d.agama || 'Islam');
+  setVal('dapoStatusKel', d.status_keluarga || 'Anak Kandung');
+  setVal('dapoAnakKe', d.anak_ke || '1');
+  setVal('dapoHp', d.hp || d.telepon || '');
+  setVal('dapoSekolahAsal', d.sekolah_asal || '');
+
+  setVal('dapoAlamat', d.alamat || '');
+  setVal('dapoRt', d.rt || '0');
+  setVal('dapoRw', d.rw || '0');
+  setVal('dapoKelurahan', d.kelurahan || '');
+  setVal('dapoKecamatan', d.kecamatan || '');
+  setVal('dapoKodePos', d.kode_pos || '93791');
+
+  setVal('dapoDiterimaKelas', d.diterima_kelas || kelas);
+  setVal('dapoTglDiterima', d.tanggal_diterima || '01 Juli 2026');
+
+  setVal('dapoNamaAyah', d.nama_ayah || '');
+  setVal('dapoPekAyah', d.pekerjaan_ayah || '');
+  setVal('dapoNamaIbu', d.nama_ibu || '');
+  setVal('dapoPekIbu', d.pekerjaan_ibu || '');
+  setVal('dapoAlamatOrtu', d.alamat_ortu || '');
+  setVal('dapoHpOrtu', d.hp_ortu || d.hp || '');
+
+  setVal('dapoNamaWali', d.nama_wali || '-');
+  setVal('dapoPekWali', d.pekerjaan_wali || '-');
+  setVal('dapoAlamatWali', d.alamat_wali || '-');
+  setVal('dapoHpWali', d.hp_wali || '-');
+}
+
+// Kaitkan pemuatan otomatis form edit dapodik setiap kali dropdown siswa di tab Pelengkap berganti
+const _origLoadFormPelengkapSiswa = loadFormPelengkapSiswa;
+loadFormPelengkapSiswa = function () {
+  _origLoadFormPelengkapSiswa();
+  const nisn = document.getElementById('filterSiswaPelengkap')?.value;
+  if (nisn) isiFormEditDapodikSiswa(nisn);
+};
+
+async function simpanEditDapodikWaliKelas() {
+  const nisn = document.getElementById('dapoNisn')?.value.trim();
+  const nama = document.getElementById('dapoNama')?.value.trim();
+  if (!nisn || !nama) {
+    Utils.showToast('Nama dan NISN peserta didik wajib terisi.', true);
+    return;
+  }
+
+  const kelas = document.getElementById('filterKelasPelengkap')?.value || '';
+  const lama = state.dapodikMap[normNISN(nisn)] || {};
+  const alamatOrtuInput = document.getElementById('dapoAlamatOrtu')?.value.trim();
+
+  const record = {
+    ...lama,
+    nisn,
+    nipd: document.getElementById('dapoNipd')?.value.trim() || '',
+    nama,
+    jk: document.getElementById('dapoJk')?.value || 'Laki-laki',
+    tempat_lahir: document.getElementById('dapoTempatLahir')?.value.trim() || '',
+    tanggal_lahir: document.getElementById('dapoTanggalLahir')?.value.trim() || '',
+    agama: document.getElementById('dapoAgama')?.value.trim() || 'Islam',
+    status_keluarga: document.getElementById('dapoStatusKel')?.value.trim() || 'Anak Kandung',
+    anak_ke: document.getElementById('dapoAnakKe')?.value.trim() || '1',
+    alamat: document.getElementById('dapoAlamat')?.value.trim() || '',
+    rt: document.getElementById('dapoRt')?.value.trim() || '0',
+    rw: document.getElementById('dapoRw')?.value.trim() || '0',
+    kelurahan: document.getElementById('dapoKelurahan')?.value.trim() || '',
+    kecamatan: document.getElementById('dapoKecamatan')?.value.trim() || '',
+    kode_pos: document.getElementById('dapoKodePos')?.value.trim() || '',
+    hp: document.getElementById('dapoHp')?.value.trim() || '',
+    sekolah_asal: document.getElementById('dapoSekolahAsal')?.value.trim() || '',
+    rombel: lama.rombel || kelas,
+    diterima_kelas: document.getElementById('dapoDiterimaKelas')?.value.trim() || kelas,
+    tanggal_diterima: document.getElementById('dapoTglDiterima')?.value.trim() || '01 Juli 2026',
+    nama_ayah: document.getElementById('dapoNamaAyah')?.value.trim() || '',
+    pekerjaan_ayah: document.getElementById('dapoPekAyah')?.value.trim() || '',
+    nama_ibu: document.getElementById('dapoNamaIbu')?.value.trim() || '',
+    pekerjaan_ibu: document.getElementById('dapoPekIbu')?.value.trim() || '',
+    alamat_ortu: alamatOrtuInput || susunAlamatGabunganDapodik(),
+    hp_ortu: document.getElementById('dapoHpOrtu')?.value.trim() || '',
+    nama_wali: document.getElementById('dapoNamaWali')?.value.trim() || '-',
+    pekerjaan_wali: document.getElementById('dapoPekWali')?.value.trim() || '-',
+    alamat_wali: document.getElementById('dapoAlamatWali')?.value.trim() || '-',
+    hp_wali: document.getElementById('dapoHpWali')?.value.trim() || '-',
+    updated_at: new Date().toISOString()
+  };
+
+  delete record.id;
+
+  try {
+    const { error } = await DBService.upsertDapodikSiswa([record]);
+    if (error) throw error;
+
+    state.dapodikMap[normNISN(nisn)] = record;
+    Utils.showToast(`Biodata & alamat ${nama} berhasil diperbarui di tabel dapodik_siswa.`);
+  } catch (err) {
+    console.error('Gagal update dapodik_siswa:', err);
+    Utils.showToast(`Gagal menyimpan biodata: ${err?.message || 'periksa koneksi server'}`, true);
+  }
+}
