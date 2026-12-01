@@ -169,7 +169,7 @@ const RaporPrinter = {
       .piagam-sign-grid {
         width: 100%;
         display: grid;
-        grid-template-columns: 1fr 36mm 1fr;
+        grid-template-columns: 1fr 38mm 1fr;
         align-items: end;
         padding: 0 12mm;
         box-sizing: border-box;
@@ -641,6 +641,11 @@ const RaporPrinter = {
     };
     const kataPeringkat = kataPeringkatMap[peringkatAngka] || `ke-${peringkatAngka}`;
 
+    // Pilih file logo medali tengah sesuai peringkat (juara1.png, juara2.png, juara3.png)
+    const logoJuaraFile = (peringkatAngka >= 1 && peringkatAngka <= 3)
+      ? `juara${peringkatAngka}.png`
+      : 'juara1.png';
+
     const rawTanggal = String(opt.tanggalPiagam || '20 Desember 2026').trim();
     const tanggalTengah = rawTanggal.replace(/^[A-Za-z\s]+,\s*/, '');
 
@@ -702,7 +707,7 @@ const RaporPrinter = {
         <img src="logo-sekolah.png" onerror="this.onerror=null;this.src='icon-nilai.png';" alt="Logo Sekolah"
           style="position:absolute; top:22mm; right:24mm; width:28mm; height:28mm; object-fit:contain; z-index:6;" />
 
-        <!-- Konten Tengah Sertifikat (Seimbang Atas & Bawah) -->
+        <!-- Konten Tengah Sertifikat -->
         <div class="piagam-content">
           <div>
             <h1 class="piagam-title-main">SERTIFIKAT</h1>
@@ -724,7 +729,7 @@ const RaporPrinter = {
           <div style="width: 100%;">
             <div class="piagam-date">${tanggalTengah}</div>
 
-            <!-- Area Tanda Tangan & Stempel Emas-Biru -->
+            <!-- Area Tanda Tangan & Logo Juara Tengah (juara1.png / juara2.png / juara3.png) -->
             <div class="piagam-sign-grid">
               <div style="text-align:center;">
                 <div class="piagam-sign-role">Plt. Kepala Sekolah,</div>
@@ -734,30 +739,10 @@ const RaporPrinter = {
                 </div>
               </div>
 
-              <!-- Emblem Medali Emas-Biru Tengah -->
-              <div style="display:flex; align-items:center; justify-content:center; padding-bottom:1mm;">
-                <svg viewBox="0 0 120 120" style="width:30mm; height:30mm;">
-                  <defs>
-                    <linearGradient id="medalGold" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stop-color="#f7e29c"/>
-                      <stop offset="50%" stop-color="#c99526"/>
-                      <stop offset="100%" stop-color="#8b6209"/>
-                    </linearGradient>
-                    <linearGradient id="medalBlue" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stop-color="#1849a3"/>
-                      <stop offset="100%" stop-color="#071e4f"/>
-                    </linearGradient>
-                  </defs>
-                  <circle cx="60" cy="60" r="56" fill="url(#medalGold)"/>
-                  <circle cx="60" cy="60" r="49" fill="#fdfbf5"/>
-                  <circle cx="60" cy="60" r="45" fill="none" stroke="url(#medalGold)" stroke-width="2.5"/>
-                  <path d="M 38 88 C 22 72, 22 44, 42 26 C 32 45, 33 68, 46 84 Z" fill="url(#medalBlue)"/>
-                  <path d="M 82 88 C 98 72, 98 44, 78 26 C 88 45, 87 68, 74 84 Z" fill="url(#medalBlue)"/>
-                  <polygon points="60,30 82,41 60,52 38,41" fill="url(#medalBlue)"/>
-                  <path d="M 48 56 C 48 64, 72 64, 72 56 L 72 63 C 72 71, 48 71, 48 63 Z" fill="url(#medalBlue)"/>
-                  <circle cx="60" cy="76" r="4.5" fill="url(#medalGold)"/>
-                  <path d="M 52 86 L 60 78 L 68 86" fill="none" stroke="url(#medalBlue)" stroke-width="3.5" stroke-linecap="round"/>
-                </svg>
+              <!-- Logo Piagam Juara 1 / 2 / 3 dari GitHub -->
+              <div style="display:flex; align-items:center; justify-content:center; padding-bottom:0.5mm;">
+                <img src="${logoJuaraFile}" onerror="this.onerror=null;this.src='juara1.png';" alt="Logo Juara ${peringkatAngka}"
+                  style="width:33mm; height:33mm; object-fit:contain;" />
               </div>
 
               <div style="text-align:center;">
