@@ -2192,9 +2192,14 @@ function pastikanKontrolPiagamDiTabCetak() {
               class="border border-amber-300 bg-white rounded-lg px-3 py-1.5 text-xs font-semibold min-w-[230px]"></select>
           </div>
           <div>
+            <label class="block text-[11px] font-bold text-amber-950 mb-1">Tempat &amp; Tanggal Piagam</label>
+            <input type="text" id="inputTanggalPiagam" value="Wakatobi, 19 Desember 2026" oninput="renderPiagamJuaraDariPanel()"
+              class="border border-amber-300 bg-white rounded-lg px-3 py-1.5 text-xs font-medium min-w-[200px]" />
+          </div>
+          <div>
             <label class="block text-[11px] font-bold text-amber-950 mb-1">Nomor Sertifikat</label>
             <input type="text" id="inputNomorPiagam" value="421.5/100/SMKN.1-WKTB/XII/2026" oninput="renderPiagamJuaraDariPanel()"
-              class="border border-amber-300 bg-white rounded-lg px-3 py-1.5 text-xs font-medium min-w-[230px]" />
+              class="border border-amber-300 bg-white rounded-lg px-3 py-1.5 text-xs font-medium min-w-[225px]" />
           </div>
         </div>
         <div class="text-[11px] text-amber-900 font-medium" id="infoSkorJuaraPiagam"></div>
@@ -2247,9 +2252,11 @@ function onUbahPeringkatPiagam() {
 function renderPiagamJuaraDariPanel() {
   const kelas = document.getElementById('filterKelasCetak')?.value;
   const tahun = document.getElementById('globalTahun')?.value || '2026/2027';
+  const semester = document.getElementById('globalSemester')?.value || 'Ganjil';
   const nisn = document.getElementById('selectSiswaPiagam')?.value;
   const peringkat = parseInt(document.getElementById('selectPeringkatPiagam')?.value || '1', 10);
   const nomorSurat = document.getElementById('inputNomorPiagam')?.value || '421.5/100/SMKN.1-WKTB/XII/2026';
+  const tanggalPiagam = document.getElementById('inputTanggalPiagam')?.value || 'Wakatobi, 19 Desember 2026';
 
   const ranking = hitungPeringkatNilaiKelas(kelas);
   const kandidat = ranking.find(r => r.nisn === nisn) || ranking[0];
@@ -2266,15 +2273,16 @@ function renderPiagamJuaraDariPanel() {
     nip_wali_kelas: state.user?.role === 'WALI_KELAS' ? state.user.nip : '-'
   };
 
-  const tglInput = document.getElementById('inputTanggalCetak')?.value || 'Wakatobi, 20 Desember 2026';
-
   container.innerHTML = RaporPrinter.buildPiagamPenghargaanA4HTML({
     namaSiswa: kandidat.nama,
+    nisn: kandidat.nisn,
     kelas,
+    semester,
+    tahunAjaran: tahun,
     peringkat,
     totalNilai: kandidat.total,
     rataNilai: kandidat.rata,
-    tanggalPiagam: tglInput,
+    tanggalPiagam,
     kepalaSekolah: state.kepalaSekolah,
     waliKelas: walasObj,
     nomorSurat
