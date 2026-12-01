@@ -130,40 +130,6 @@ const RaporPrinter = {
         color: #111827;
         margin-top: 1.2mm;
       }
-      .piagam-rank-pill {
-        position: relative;
-        display: table;
-        width: 86mm;
-        height: 12.8mm;
-        margin: 0 auto;
-        border: 1.4px solid #c9972c;
-        border-radius: 50px;
-        background-color: #ffffff;
-        box-sizing: border-box;
-      }
-      .piagam-rank-pill-inner {
-        position: absolute;
-        inset: 1.1mm;
-        border: 0.8px solid #dfc06c;
-        border-radius: 50px;
-        pointer-events: none;
-      }
-      .piagam-rank-pill-text {
-        position: relative;
-        z-index: 2;
-        display: table-cell;
-        width: 100%;
-        height: 100%;
-        text-align: center;
-        vertical-align: middle;
-        padding-bottom: 0.7mm;
-        font-family: Georgia, 'Times New Roman', serif;
-        font-size: 21pt;
-        font-weight: 700;
-        line-height: 1;
-        color: #b88b1e;
-        text-shadow: 0.6px 0.6px 0px #785707;
-      }
       .piagam-desc {
         max-width: 232mm;
         font-family: 'Times New Roman', Georgia, serif;
@@ -271,8 +237,9 @@ const RaporPrinter = {
     }
   },
 
-  // Menggambar ornamen lengkungan biru-emas langsung ke Canvas HD agar 100% terbaca oleh preview, print, dan html2canvas
+  // Menggambar ornamen sudut biru-emas + kapsul tulisan "Juara X" ke Canvas HD agar presisi di tengah saat diunduh
   renderOrnamenSudutCanvas(rootEl = document) {
+    // 1. Ornamen Sudut Kanan Atas
     const topCanvases = rootEl.querySelectorAll('.piagam-corner-top-canvas');
     topCanvases.forEach(cvs => {
       cvs.width = 840;
@@ -326,6 +293,7 @@ const RaporPrinter = {
       ctx.restore();
     });
 
+    // 2. Ornamen Sudut Kiri Bawah
     const botCanvases = rootEl.querySelectorAll('.piagam-corner-bot-canvas');
     botCanvases.forEach(cvs => {
       cvs.width = 840;
@@ -376,6 +344,60 @@ const RaporPrinter = {
       ctx.restore();
 
       ctx.restore();
+    });
+
+    // 3. Kapsul Emas + Teks "Juara X" (Presisi Center Vertikal & Horizontal di Canvas HD)
+    const pillCanvases = rootEl.querySelectorAll('.piagam-rank-pill-canvas');
+    pillCanvases.forEach(cvs => {
+      const label = cvs.getAttribute('data-label') || 'Juara 1';
+      const W = 980;
+      const H = 148;
+      cvs.width = W;
+      cvs.height = H;
+      const ctx = cvs.getContext('2d');
+      if (!ctx) return;
+      ctx.clearRect(0, 0, W, H);
+
+      const drawRoundRect = (x, y, w, h, r) => {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      };
+
+      // Isi putih kapsul + garis luar emas
+      drawRoundRect(4, 4, W - 8, H - 8, (H - 8) / 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = 4.2;
+      ctx.strokeStyle = '#c9972c';
+      ctx.stroke();
+
+      // Garis dalam emas tipis
+      drawRoundRect(16, 16, W - 32, H - 32, (H - 32) / 2);
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = '#dfc06c';
+      ctx.stroke();
+
+      // Teks "Juara X" tepat di tengah vertikal (baseline middle)
+      ctx.font = '700 76px Georgia, "Times New Roman", serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // Bayangan tipis gelap di bawah huruf emas
+      ctx.fillStyle = '#785707';
+      ctx.fillText(label, W / 2 + 2, H / 2 + 4);
+
+      // Warna utama emas
+      ctx.fillStyle = '#b88b1e';
+      ctx.fillText(label, W / 2, H / 2 + 2);
     });
   },
 
@@ -859,10 +881,9 @@ const RaporPrinter = {
             <div class="piagam-student-nisn">NISN : ${nisnSiswa}</div>
           </div>
 
-          <div class="piagam-rank-pill">
-            <span class="piagam-rank-pill-inner"></span>
-            <span class="piagam-rank-pill-text">Juara ${peringkatAngka}</span>
-          </div>
+          <!-- Kapsul Emas + Tulisan Juara (Canvas HD 100% Presisi Tengah) -->
+          <canvas class="piagam-rank-pill-canvas" data-label="Juara ${peringkatAngka}"
+            style="width:86mm; height:13mm; display:block; margin:0 auto;"></canvas>
 
           <div class="piagam-desc">
             Atas keberhasilan meraih prestasi akademik dengan memperoleh peringkat
