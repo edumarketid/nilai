@@ -2536,3 +2536,235 @@ if (tabCetakWasHidden) tabCetak.classList.remove('hidden');
     RaporPrinter.setPageOrientationMode('F4');
   }, 220);
 }
+// ================= FILTER KETAT KELAS & MAPEL SESUAI KOLOM MAPEL_DIAMPU GURU =================
+function ekstrakPasanganMapelKelasGuru() {
+  const pasangan = [];
+  if (state.user?.role !== 'GURU') return pasangan;
+
+  const rawList = Array.isArray(state.user.mapelList) ? state.user.mapelList : [];
+  const allKelas = getUniqueKelasList();
+
+  rawList.forEach((item) => {
+    const teks = String(item || '').trim();
+    if (!teks) return;
+
+    // Cek pola "Nama Mapel (Kelas 1, Kelas 2)" misalnya "Bahasa Inggris (X TKJ)"
+    const matchKurung = teks.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
+    if (matchKurung) {
+      const namaMapel = bersihkanNamaMapel(matchKurung[1]);
+      const isiKurung = matchKurung[2]
+        .split(/[,;/|]+/)
+        .map((k) => k.trim())
+        .filter(Boolean);
+
+      isiKurung.forEach((kRaw) => {
+        const kelasCocok = allKelas.find((ak) => normStr(ak) === normStr(kRaw)) || kRaw;
+        pasangan.push({
+          mapel: namaMapel,
+          kelas: kelasCocok,
+          raw: teks
+        });
+      });
+    } else {
+      // Fallback jika ada item tanpa tanda kurung kelas
+      pasangan.push({
+        mapel: bersihkanNamaMapel(teks),
+        kelas: '',
+        raw: teks
+      });
+    }
+  });
+
+  return pasangan;
+}
+
+function getKelasAmpuGuruAktif() {
+  const allKelas = getUniqueKelasList();
+  if (state.user?.role !== 'GURU') return allKelas;
+
+  const pasangan = ekstrakPasanganMapelKelasGuru();
+  const kelasSet = new Set();
+
+  pasangan.forEach((p) => {
+    if (p.kelas) {
+      const found = allKelas.find((k) => normStr(k) === normStr(p.kelas));
+      if (found) kelasSet.add(found);
+    }
+  });
+
+  // Jika memang ada pasangan kelas eksplisit di mapel_diampu, kunci hanya ke kelas tersebut
+  if (kelasSet.size > 0) {
+    return allKelas.filter((k) => kelasSet.has(k));
+  }
+
+  // Fallback jika mapel_diampu tidak mencantumkan nama kelas dalam kurung
+  return allKelas;
+}
+
+function perbaruiDropdownFaseUntukGuru() {
+  const selFase = document.getElementById('filterFaseNilai');
+  if (!selFase) return;
+
+  const prevFase = selFase.value;
+  const kelasDiizinkan = getKelasAmpuGuruAktif();
+
+  if (state.user?.role !== 'GURU') {
+    selFase.innerHTML = `
+      <option value="ALL">Semua Fase (X, XI, XII)</option>
+      <option value="FASE_E_X">Fase E - Kelas X</option>
+      <option value="FASE_F_XI">Fase F - Kelas XI</option>
+      <option value="FASE_F_XII">Fase F - Kelas XII</option>
+    `;
+    if (prevFase) selFase.value = prevFase;
+    return;
+  }
+
+  const faseSet = new Set(kelasDiizinkan.map((k) => Utils.deteksiFaseKelompok(k)));
+  const opsi = [`<option value="ALL">Semua Kelas Ampu (${kelasDiizinkan.length} Kelas)</option>`];
+  if (faseSet.has('FASE_E_X')) opsi.push(`<option value="FASE_E_X">Fase E - Kelas X</option>`);
+  if (faseSet.has('FASE_F_XI')) opsi.push(`<option value="FASE_F_XI">Fase F - Kelas XI</option>`);
+  if (faseSet.has('FASE_F_XII')) opsi.push(`<option value="FASE_F_XII">Fase F - Kelas XII</option>`);
+
+  selFase.innerHTML = opsi.join('');
+  if (prevFase && Array.from(selFase.options).some((o) => o.value === prevFase)) {
+    selFase.value = prevFase;
+  }
+}
+
+// Override aman untuk memfilter dropdown Kelas & Mapel khusus peran GURU
+const _origUpdateDropdownMapelUntukKelas = updateDropdownMapelUntukKelas;
+updateDropdownMapelUntukKelas = function (kelasAktif) {
+  if (state.user?.role !== 'GURU') {
+    return _origUpdateDropdownMapelUntukKelas(kelasAktif);
+  }
+
+  const selMapelNilai = document.getElementById('filterMapelNilai');
+  const badgesContainer = document.getElementById('mapelQuickBadges');
+  if (!selMapelNilai) return;
+
+  const prevMapelNama = bersihkanNamaMapel(selMapelNilai.options[selMapelNilai.selectedIndex]?.text || '');
+  const prevMapelKode = selMapelNilai.value;
+
+  const pasangan = ekstrakPasanganMapelKelasGuru();
+  const mapelSesuaiKelasMaster = getFilteredMapelForKelas(kelasAktif);
+
+  // Ambil mapel yang dipasangkan dengan kelasAktif (atau item tanpa kelas spesifik)
+  const pasanganKelasIni = pasangan.filter(
+    (p) => !p.kelas || normStr(p.kelas) === normStr(kelasAktif)
+  );
+  const sumberMapel = pasanganKelasIni.length > 0 ? pasanganKelasIni : pasangan;
+
+  let mapelOptions = [];
+  sumberMapel.forEach((p) => {
+    const gmBersih = normStr(p.mapel);
+    const match =
+      mapelSesuaiKelasMaster.find(
+        (m) =>
+          normStr(bersihkanNamaMapel(Utils.getMapelNama(m))) === gmBersih ||
+          normStr(Utils.getMapelNama(m)) === normStr(p.raw) ||
+          normStr(Utils.getMapelKode(m)) === gmBersih
+      ) ||
+      state.mapel.find(
+        (m) =>
+          normStr(bersihkanNamaMapel(Utils.getMapelNama(m))) === gmBersih ||
+          normStr(Utils.getMapelNama(m)) === normStr(p.raw)
+      );
+
+    if (match) {
+      mapelOptions.push({
+        kode: Utils.getMapelKode(match),
+        nama: bersihkanNamaMapel(Utils.getMapelNama(match))
+      });
+    } else {
+      mapelOptions.push({
+        kode: p.mapel,
+        nama: p.mapel
+      });
+    }
+  });
+
+  // Hilangkan duplikat
+  const seen = new Set();
+  mapelOptions = mapelOptions.filter((item) => {
+    const k = normStr(item.nama);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+
+  selMapelNilai.innerHTML = mapelOptions
+    .map((m) => `<option value="${m.kode}">${m.nama}</option>`)
+    .join('');
+
+  const matchPrev = mapelOptions.find((m) => m.kode === prevMapelKode || m.nama === prevMapelNama);
+  if (matchPrev) {
+    selMapelNilai.value = matchPrev.kode;
+  }
+
+  if (badgesContainer) {
+    const kelasList = getKelasAmpuGuruAktif();
+    const infoKelasBadge = kelasList.length > 0
+      ? `<span class="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full font-semibold">Kelas Ampu: ${kelasList.join(', ')}</span>`
+      : '';
+    const mapelBadges = mapelOptions
+      .map(
+        (m) => `
+        <button type="button" onclick="pilihMapelCepat('${m.kode}')"
+          class="text-[11px] px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 font-semibold">
+          ★ ${m.nama}
+        </button>`
+      )
+      .join('');
+    badgesContainer.innerHTML = `${infoKelasBadge} ${mapelBadges}`;
+  }
+};
+
+const _origPopulateAllDropdowns = populateAllDropdowns;
+populateAllDropdowns = function () {
+  _origPopulateAllDropdowns();
+
+  if (state.user?.role === 'GURU') {
+    perbaruiDropdownFaseUntukGuru();
+    const selKelasNilai = document.getElementById('filterKelasNilai');
+    if (selKelasNilai) {
+      const prevKelas = selKelasNilai.value;
+      const faseFilter = document.getElementById('filterFaseNilai')?.value || 'ALL';
+      const kelasDiizinkan = getKelasAmpuGuruAktif();
+      const filteredKelas =
+        faseFilter === 'ALL'
+          ? kelasDiizinkan
+          : kelasDiizinkan.filter((k) => Utils.deteksiFaseKelompok(k) === faseFilter);
+
+      selKelasNilai.innerHTML = filteredKelas.map((k) => `<option value="${k}">${k}</option>`).join('');
+      if (prevKelas && filteredKelas.includes(prevKelas)) {
+        selKelasNilai.value = prevKelas;
+      }
+      updateDropdownMapelUntukKelas(selKelasNilai.value);
+    }
+  }
+};
+
+const _origOnFaseNilaiChange = onFaseNilaiChange;
+onFaseNilaiChange = function () {
+  if (state.user?.role !== 'GURU') {
+    return _origOnFaseNilaiChange();
+  }
+
+  const faseFilter = document.getElementById('filterFaseNilai')?.value || 'ALL';
+  const kelasDiizinkan = getKelasAmpuGuruAktif();
+  const selKelas = document.getElementById('filterKelasNilai');
+  if (!selKelas) return;
+
+  const prevKelas = selKelas.value;
+  const filtered =
+    faseFilter === 'ALL'
+      ? kelasDiizinkan
+      : kelasDiizinkan.filter((k) => Utils.deteksiFaseKelompok(k) === faseFilter);
+
+  selKelas.innerHTML = filtered.map((k) => `<option value="${k}">${k}</option>`).join('');
+  if (prevKelas && filtered.includes(prevKelas)) {
+    selKelas.value = prevKelas;
+  }
+  updateDropdownMapelUntukKelas(selKelas.value);
+  renderTabelNilai();
+};
