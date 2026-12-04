@@ -2784,3 +2784,371 @@ onFaseNilaiChange = function () {
     renderTabelNilai();
   }
 };
+// ================= PENYEMPURNAAN: INPUT MATERI 1..N, SIMPAN EDITAN DESKRIPSI MANUAL, & KUNCI SUSUNAN MAPEL ADMIN =================
+state.materiMapelMap = {};
+state.jumlahMateriAktif = 3;
+
+(function muatCacheMateriMapel() {
+  try {
+    const raw = localStorage.getItem('enilai_materi_mapel_v1');
+    if (raw) state.materiMapelMap = JSON.parse(raw) || {};
+  } catch (e) {}
+})();
+
+function simpanCacheMateriMapel() {
+  try {
+    localStorage.setItem('enilai_materi_mapel_v1', JSON.stringify(state.materiMapelMap));
+  } catch (e) {}
+}
+
+function getKunciMateriAktif() {
+  const tahun = document.getElementById('globalTahun')?.value || '2026/2027';
+  const semester = document.getElementById('globalSemester')?.value || 'Ganjil';
+  const selKelas = document.getElementById('filterKelasNilai');
+  const kelas = selKelas?.options[selKelas.selectedIndex]?.value || selKelas?.value || '';
+  const selMapel = document.getElementById('filterMapelNilai');
+  const kodeMapel = selMapel?.value || '';
+  return `${tahun}|${semester}|${kelas}|${kodeMapel}`;
+}
+
+function formatDaftarMateriKalimat(materiArr) {
+  const bersih = (materiArr || []).map(m => String(m || '').trim()).filter(Boolean);
+  if (bersih.length === 0) return '';
+  if (bersih.length === 1) return bersih[0];
+  if (bersih.length === 2) return `${bersih[0]} dan ${bersih[1]}`;
+  return `${bersih.slice(0, -1).join(', ')}, serta ${bersih[bersih.length - 1]}`;
+}
+
+function bangunKalimatCapaianDenganMateri(namaMapel, nilaiBulat, materiArr) {
+  const nilai = Number(nilaiBulat);
+  if (!nilai || nilai <= 0) return '';
+
+  const dasar = Utils.generateCapaianOtomatis(namaMapel, nilai);
+  const daftarMateri = formatDaftarMateriKalimat(materiArr);
+  if (!daftarMateri) return dasar;
+
+  const dasarTanpaTitik = dasar.replace(/\.+$/, '');
+  if (nilai >= 90) {
+    return `${dasarTanpaTitik}, khususnya dalam memahami, menerapkan, dan menganalisis materi ${daftarMateri}.`;
+  } else if (nilai >= 80) {
+    return `${dasarTanpaTitik}, khususnya dalam memahami, menerapkan, dan menganalisis materi ${daftarMateri}.`;
+  } else if (nilai >= 75) {
+    return `${dasarTanpaTitik}, terutama dalam memahami, menerapkan, dan menganalisis materi ${daftarMateri}.`;
+  }
+  return `${dasarTanpaTitik}, terutama dalam memahami, menerapkan, dan menganalisis materi ${daftarMateri}.`;
+}
+
+// 1. Pastikan editan manual guru pada kolom Capaian Kompetensi selalu dipertahankan utuh (tidak dihapus kurungnya & tidak ditimpa template)
+const _baseIsTeksTemplateOtomatis = isTeksTemplateOtomatis;
+isTeksTemplateOtomatis = function (teks) {
+  const t = String(teks || '').trim();
+  if (!t) return true;
+  // Jika sudah memuat tambahan materi atau kalimat custom guru, jangan dianggap template polosan
+  if (t.includes('khususnya dalam memahami, menerapkan, dan menganalisis materi ') ||
+      t.includes('terutama dalam memahami, menerapkan, dan menganalisis materi ')) {
+    return false;
+  }
+  return _baseIsTeksTemplateOtomatis(t);
+};
+
+selaraskanCapaianKompetensi = function (teksTersimpan, namaMapel, nilaiBulat) {
+  const mapelBersih = bersihkanNamaMapel(namaMapel);
+  const t = String(teksTersimpan || '').trim();
+  if (!t || isTeksTemplateOtomatis(t)) {
+    const materiSaatIni = state.materiMapelMap[getKunciMateriAktif()] || [];
+    return nilaiBulat > 0 ? bangunKalimatCapaianDenganMateri(mapelBersih, nilaiBulat, materiSaatIni) : '';
+  }
+  // Pertahankan kalimat editan guru apa adanya (termasuk jika guru menulis keterangan dalam kurung)
+  return t;
+};
+
+// 2. Panel Input Materi 1, Materi 2, Materi 3, dst. (+ Tambah Materi) untuk Guru Mapel
+function muatMateriUntukKonteksSaatIni() {
+  const key = getKunciMateriAktif();
+  let daftar = Array.isArray(state.materiMapelMap[key]) ? [...state.materiMapelMap[key]] : null;
+
+  // Jika belum ada di cache lokal, coba ekstrak otomatis dari deskripsi tersimpan di tabel rapor_nilai
+  if (!daftar || daftar.every(x => !x)) {
+    const tahun = document.getElementById('globalTahun')?.value || '';
+    const semester = document.getElementById('globalSemester')?.value || '';
+    const kelas = document.getElementById('filterKelasNilai')?.value || '';
+    const kodeMapel = document.getElementById('filterMapelNilai')?.value || '';
+
+    const sampleRow = state.raporNilaiList.find(r =>
+      normStr(r.tahun_pelajaran) === normStr(tahun) &&
+      normStr(r.semester) === normStr(semester) &&
+      normStr(r.kelas) === normStr(kelas) &&
+      normStr(r.kode_mapel) === normStr(kodeMapel) &&
+      String(r.capaian_kompetensi || '').includes('menganalisis materi ')
+    );
+
+    if (sampleRow) {
+      const m = String(sampleRow.capaian_kompetensi).match(/menganalisis materi\s+(.+?)\.$/);
+      if (m && m[1]) {
+        const pecahan = m[1]
+          .replace(/,\s*serta\s+/g, ', ')
+          .replace(/\s+dan\s+/g, ', ')
+          .split(',')
+          .map(s => s.trim())
+          .filter(Boolean);
+        if (pecahan.length > 0) {
+          daftar = pecahan;
+          state.materiMapelMap[key] = daftar;
+          simpanCacheMateriMapel();
+        }
+      }
+    }
+  }
+
+  if (!daftar) daftar = ['', '', ''];
+  state.jumlahMateriAktif = Math.max(3, daftar.length);
+  while (daftar.length < state.jumlahMateriAktif) daftar.push('');
+  return daftar;
+}
+
+function pastikanPanelInputMateriGuru() {
+  const judulEl = document.getElementById('judulTabelNilai');
+  if (!judulEl) return;
+  const parentHeader = judulEl.parentElement;
+  if (!parentHeader) return;
+
+  const daftarMateri = muatMateriUntukKonteksSaatIni();
+  let panel = document.getElementById('panelInputMateriGuru');
+
+  if (!panel) {
+    panel = document.createElement('div');
+    panel.id = 'panelInputMateriGuru';
+    panel.className = 'mt-2.5 bg-emerald-50/80 border border-emerald-200 rounded-lg p-3 text-xs space-y-2';
+    parentHeader.appendChild(panel);
+  }
+
+  const inputsHTML = daftarMateri.map((val, idx) => `
+    <div class="flex items-center gap-1.5 bg-white border border-emerald-300 rounded-lg px-2 py-1">
+      <span class="text-[11px] font-bold text-emerald-800 whitespace-nowrap">Materi ${idx + 1}:</span>
+      <input type="text" value="${String(val || '').replace(/"/g, '&quot;')}"
+        data-materi-idx="${idx}"
+        oninput="onInputMateriBerubah()"
+        placeholder="Isi pokok materi ${idx + 1}..."
+        class="inp-materi-mapel w-44 sm:w-52 text-xs text-slate-800 focus:outline-none" />
+      ${idx >= 3 ? `<button type="button" onclick="hapusSlotMateri(${idx})" class="text-rose-600 hover:text-rose-800 font-bold px-1" title="Hapus materi ini">×</button>` : ''}
+    </div>
+  `).join('');
+
+  panel.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <span class="font-bold text-emerald-950">Materi Pembelajaran (Otomatis Menyambung ke Deskripsi Capaian Kompetensi):</span>
+        <span class="text-[11px] text-slate-600 ml-1">Kosongkan jika ingin memakai deskripsi standar saja.</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button type="button" onclick="tambahSlotMateri()"
+          class="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold rounded-md shadow-sm">
+          + Tambah Materi
+        </button>
+        <button type="button" onclick="terapkanMateriKeSemuaBaris(true)"
+          class="px-2.5 py-1 bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-semibold rounded-md"
+          title="Perbarui deskripsi seluruh siswa mengikuti susunan materi di atas">
+          ↻ Segarkan Deskripsi Semua Siswa
+        </button>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2" id="containerSlotMateri">
+      ${inputsHTML}
+    </div>
+  `;
+}
+
+function tambahSlotMateri() {
+  const key = getKunciMateriAktif();
+  const daftar = muatMateriUntukKonteksSaatIni();
+  daftar.push('');
+  state.jumlahMateriAktif = daftar.length;
+  state.materiMapelMap[key] = daftar;
+  simpanCacheMateriMapel();
+  pastikanPanelInputMateriGuru();
+}
+
+function hapusSlotMateri(idx) {
+  const key = getKunciMateriAktif();
+  const daftar = muatMateriUntukKonteksSaatIni();
+  daftar.splice(idx, 1);
+  state.jumlahMateriAktif = Math.max(3, daftar.length);
+  state.materiMapelMap[key] = daftar;
+  simpanCacheMateriMapel();
+  pastikanPanelInputMateriGuru();
+  terapkanMateriKeSemuaBaris(false);
+}
+
+function onInputMateriBerubah() {
+  const key = getKunciMateriAktif();
+  const inputs = document.querySelectorAll('#containerSlotMateri .inp-materi-mapel');
+  const daftar = Array.from(inputs).map(inp => inp.value);
+  state.materiMapelMap[key] = daftar;
+  simpanCacheMateriMapel();
+  terapkanMateriKeSemuaBaris(false);
+}
+
+function terapkanMateriKeSemuaBaris(paksaSemua = false) {
+  const selMapel = document.getElementById('filterMapelNilai');
+  const namaMapel = bersihkanNamaMapel(selMapel?.options[selMapel.selectedIndex]?.text || '');
+  const materiArr = state.materiMapelMap[getKunciMateriAktif()] || [];
+
+  document.querySelectorAll('#tbodyNilai tr[data-row-nisn]').forEach(tr => {
+    const nisn = tr.dataset.rowNisn;
+    const tpInputs = tr.querySelectorAll(`.inp-tp-${nisn}`);
+    const tpVals = Array.from(tpInputs).map(inp => inp.value);
+    const sasVal = document.getElementById(`sas-${nisn}`)?.value || '';
+    const calc = Utils.hitungAngkaRapor(tpVals, sasVal, state.bobotSumatif, state.bobotSAS);
+
+    const capEl = document.getElementById(`capaian-${nisn}`);
+    if (!capEl) return;
+
+    // Jika paksaSemua = true (tombol Segarkan diklik), atau baris masih berstatus otomatis (belum diedit manual oleh guru)
+    if (paksaSemua || capEl.dataset.auto === '1' || !capEl.value.trim()) {
+      capEl.value = calc.bulat > 0 ? bangunKalimatCapaianDenganMateri(namaMapel, calc.bulat, materiArr) : '';
+      capEl.dataset.auto = '1';
+    }
+  });
+}
+
+// Kaitkan dengan renderTabelNilai dan hitungBarisNilai tanpa merusak logika aslinya
+const _origRenderTabelNilai = renderTabelNilai;
+renderTabelNilai = function () {
+  _origRenderTabelNilai();
+  pastikanPanelInputMateriGuru();
+
+  // Pastikan baris yang sudah diedit manual guru tetap berstatus data-auto="0" dan tidak tertimpa
+  const tahun = document.getElementById('globalTahun')?.value || '';
+  const semester = document.getElementById('globalSemester')?.value || '';
+  const kelas = document.getElementById('filterKelasNilai')?.value || '';
+  const selMapel = document.getElementById('filterMapelNilai');
+  const kodeMapel = selMapel?.value || '';
+  const namaMapel = bersihkanNamaMapel(selMapel?.options[selMapel.selectedIndex]?.text || kodeMapel);
+  const materiArr = state.materiMapelMap[getKunciMateriAktif()] || [];
+
+  document.querySelectorAll('#tbodyNilai tr[data-row-nisn]').forEach(tr => {
+    const nisn = tr.dataset.rowNisn;
+    const nama = tr.dataset.rowNama;
+    const saved = cariNilaiSiswaUntukMapel(tahun, semester, kelas, nisn, kodeMapel, namaMapel, nama) || {};
+    const capEl = document.getElementById(`capaian-${nisn}`);
+    if (!capEl) return;
+
+    const teksAsliTersimpan = String(saved.capaian_kompetensi || '').trim();
+    const isStandarTemplate = _baseIsTeksTemplateOtomatis(teksAsliTersimpan);
+
+    if (teksAsliTersimpan && !isStandarTemplate) {
+      // Ini adalah teks hasil editan manual guru atau teks dengan materi -> pertahankan utuh!
+      capEl.value = teksAsliTersimpan;
+      // Tandai auto='1' hanya jika formatnya persis hasil generator materi agar bisa ikut update saat materi diubah,
+      // sedangkan jika guru mengedit bebas, kunci di auto='0' agar tidak pernah tertimpa.
+      const isGeneratedMateri =
+        teksAsliTersimpan.includes('khususnya dalam memahami, menerapkan, dan menganalisis materi ') ||
+        teksAsliTersimpan.includes('terutama dalam memahami, menerapkan, dan menganalisis materi ');
+      capEl.dataset.auto = isGeneratedMateri ? '1' : '0';
+    } else if (materiArr.some(m => String(m || '').trim())) {
+      const tpInputs = tr.querySelectorAll(`.inp-tp-${nisn}`);
+      const tpVals = Array.from(tpInputs).map(inp => inp.value);
+      const sasVal = document.getElementById(`sas-${nisn}`)?.value || '';
+      const calc = Utils.hitungAngkaRapor(tpVals, sasVal, state.bobotSumatif, state.bobotSAS);
+      if (calc.bulat > 0) {
+        capEl.value = bangunKalimatCapaianDenganMateri(namaMapel, calc.bulat, materiArr);
+        capEl.dataset.auto = '1';
+      }
+    }
+  });
+};
+
+const _origHitungBarisNilai = hitungBarisNilai;
+hitungBarisNilai = function (nisn) {
+  const capEl = document.getElementById(`capaian-${nisn}`);
+  const wasManual = capEl && capEl.dataset.auto === '0' && capEl.value.trim() !== '';
+  const manualTextBackup = wasManual ? capEl.value : '';
+
+  _origHitungBarisNilai(nisn);
+
+  if (wasManual && capEl) {
+    // Kembalikan editan manual guru jika ada perubahan angka nilai
+    capEl.value = manualTextBackup;
+    capEl.dataset.auto = '0';
+  } else if (capEl && capEl.dataset.auto === '1') {
+    const selMapel = document.getElementById('filterMapelNilai');
+    const namaMapel = bersihkanNamaMapel(selMapel?.options[selMapel.selectedIndex]?.text || '');
+    const tpInputs = document.querySelectorAll(`.inp-tp-${nisn}`);
+    const tpVals = Array.from(tpInputs).map(inp => inp.value);
+    const sasVal = document.getElementById(`sas-${nisn}`)?.value || '';
+    const calc = Utils.hitungAngkaRapor(tpVals, sasVal, state.bobotSumatif, state.bobotSAS);
+    const materiArr = state.materiMapelMap[getKunciMateriAktif()] || [];
+    capEl.value = calc.bulat > 0 ? bangunKalimatCapaianDenganMateri(namaMapel, calc.bulat, materiArr) : '';
+  }
+};
+
+// Pastikan saat tombol Simpan ke Server diklik, teks pada textarea (termasuk editan manual) langsung dikirim tanpa dipotong
+const _origSimpanNilaiMapelKeServer = simpanNilaiMapelKeServer;
+simpanNilaiMapelKeServer = async function () {
+  // Simpan dulu snapshot teks manual di setiap baris sebelum fungsi simpan berjalan
+  const snapshotManual = {};
+  document.querySelectorAll('#tbodyNilai tr[data-row-nisn]').forEach(tr => {
+    const nisn = tr.dataset.rowNisn;
+    const capEl = document.getElementById(`capaian-${nisn}`);
+    if (capEl) {
+      snapshotManual[nisn] = {
+        teks: capEl.value.trim(),
+        isAuto: capEl.dataset.auto === '1'
+      };
+    }
+  });
+
+  await _origSimpanNilaiMapelKeServer();
+
+  // Pastikan state lokal & payload membawa teks manual persis seperti di textarea
+  const tahun = document.getElementById('globalTahun')?.value || '';
+  const semester = document.getElementById('globalSemester')?.value || '';
+  const selKelas = document.getElementById('filterKelasNilai');
+  const kelas = selKelas?.options[selKelas.selectedIndex]?.value || selKelas?.value || '';
+  const selMapel = document.getElementById('filterMapelNilai');
+  const kodeMapel = selMapel?.value || '';
+
+  const fixPayload = [];
+  Object.entries(snapshotManual).forEach(([nisn, info]) => {
+    if (!info.isAuto && info.teks) {
+      const key = `${tahun}|${semester}|${kelas}|${nisn}|${kodeMapel}`;
+      if (state.raporNilai[key]) {
+        state.raporNilai[key].capaian_kompetensi = info.teks;
+        fixPayload.push(state.raporNilai[key]);
+      }
+    }
+  });
+
+  if (fixPayload.length > 0) {
+    state.raporNilaiList = Object.values(state.raporNilai);
+    saveLocalCache();
+    try {
+      await DBService.upsertRaporNilai(fixPayload);
+    } catch (e) {}
+  }
+};
+
+// 3. Kunci Susunan Mapel per Kelas agar 100% mengikuti pengaturan Admin (tidak menyisipkan mapel ekstra dari rapor_nilai)
+getMapelSusunanByKelas = function (kelas) {
+  if (state.raporSettingMapel[kelas] && state.raporSettingMapel[kelas].length > 0) {
+    return state.raporSettingMapel[kelas]
+      .filter(m => m.aktif !== false)
+      .sort((a, b) => (a.urutan || 0) - (b.urutan || 0));
+  }
+
+  const fk = Utils.deteksiFaseKelompok(kelas);
+  const listFase = state.raporSettingMapel[fk] || [];
+  if (listFase.length > 0) {
+    return listFase
+      .filter(m => m.aktif !== false)
+      .sort((a, b) => (a.urutan || 0) - (b.urutan || 0));
+  }
+
+  return getFilteredMapelForKelas(kelas).map((m, i) => ({
+    urutan: i + 1,
+    kelompok: 'A',
+    kode_mapel: Utils.getMapelKode(m),
+    nama_mapel_cetak: bersihkanNamaMapel(Utils.getMapelNama(m)),
+    aktif: true
+  }));
+};
