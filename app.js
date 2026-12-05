@@ -4507,3 +4507,61 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     }
   };
 })();
+// ================= PENGAMAN GLOBAL: BLOKIR SEMUA MAPEL "(MENGULANG)" DARI SERVER, SAS, & CACHE =================
+(function initPengamanGlobalSemuaMengulang() {
+  try {
+    localStorage.removeItem(APP_CONFIG.CACHE_KEY);
+  } catch (e) {}
+
+  const isAnyMengulang = (rowOrText) => {
+    if (!rowOrText) return false;
+    if (typeof rowOrText === 'string') {
+      return /\(\s*mengulang\s*\)/i.test(rowOrText) || normStr(rowOrText) === 'tkj';
+    }
+    const kode = String(rowOrText.kode_mapel || rowOrText.KODE_MAPEL || '').trim();
+    const nama = String(rowOrText.nama_mapel || rowOrText.NAMA_MAPEL || rowOrText.mapel || rowOrText.MAPEL || '').trim();
+    return (
+      kode === '32' ||
+      normStr(nama) === 'tkj' ||
+      /\(\s*mengulang\s*\)/i.test(kode) ||
+      /\(\s*mengulang\s*\)/i.test(nama)
+    );
+  };
+
+  function bersihkanSemuaMengulang() {
+    if (Array.isArray(state.mapel)) {
+      state.mapel = state.mapel.filter(m => !isAnyMengulang(Utils.getMapelNama(m)) && !isAnyMengulang(Utils.getMapelKode(m)));
+    }
+    if (Array.isArray(state.hasilUjian)) {
+      state.hasilUjian = state.hasilUjian.filter(h => !isAnyMengulang(h));
+    }
+    if (Array.isArray(state.rawRaporNilaiServer)) {
+      state.rawRaporNilaiServer = state.rawRaporNilaiServer.filter(r => !isAnyMengulang(r));
+    }
+    if (Array.isArray(state.raporNilaiList)) {
+      state.raporNilaiList = state.raporNilaiList.filter(r => !isAnyMengulang(r));
+    }
+    if (state.raporNilai && typeof state.raporNilai === 'object') {
+      Object.keys(state.raporNilai).forEach(k => {
+        if (isAnyMengulang(state.raporNilai[k]) || isAnyMengulang(k)) {
+          delete state.raporNilai[k];
+        }
+      });
+    }
+  }
+
+  const _origSyncGlobalMengulang = syncAllFromServer;
+  syncAllFromServer = async function (notify = false) {
+    await _origSyncGlobalMengulang(notify);
+    bersihkanSemuaMengulang();
+    saveLocalCache();
+  };
+
+  const _origCariSASGlobal = cariNilaiSASServer;
+  cariNilaiSASServer = function (siswa, kodeMapel, namaMapel) {
+    bersihkanSemuaMengulang();
+    return _origCariSASGlobal(siswa, kodeMapel, namaMapel);
+  };
+
+  bersihkanSemuaMengulang();
+})();
