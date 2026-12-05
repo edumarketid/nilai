@@ -3460,3 +3460,695 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
       : (nilaiBulat > 0 ? Utils.generateCapaianOtomatis(bersihkanNamaMapel(namaMapel || terbaik.nama_mapel), nilaiBulat) : '')
   };
 };
+// ================= PEMULIHAN DESKRIPSI MATERI/SERVER & FITUR PEMBINA EKSTRAKURIKULER TERISOLASI =================
+(function initPemulihanDeskripsiDanEkskul() {
+  // --- A. PASTIKAN FORM GURU SELALU MEMUAT DESKRIPSI & MATERI TERBARU DARI SERVER ---
+  const _prevRenderTabelNilaiSafe = typeof renderTabelNilai === 'function' ? renderTabelNilai : null;
+  if (_prevRenderTabelNilaiSafe) {
+    renderTabelNilai = function () {
+      _prevRenderTabelNilaiSafe();
+
+      const tahun = document.getElementById('globalTahun')?.value || '';
+      const semester = document.getElementById('globalSemester')?.value || '';
+      const selKelas = document.getElementById('filterKelasNilai');
+      const kelas = selKelas?.options[selKelas.selectedIndex]?.value || selKelas?.value || '';
+      const selMapel = document.getElementById('filterMapelNilai');
+      const kodeMapel = selMapel?.value || '';
+      const namaMapel = bersihkanNamaMapel(selMapel?.options[selMapel.selectedIndex]?.text || kodeMapel);
+
+      // Cari contoh deskripsi tersimpan dari server untuk mapel & kelas ini agar kotak Materi 1..N ikut terisi otomatis
+      const tahunClean = normStr(tahun);
+      const semClean = normStr(semester);
+      const kelasClean = normStr(kelas);
+      const kodeClean = normStr(kodeMapel);
+      const namaClean = normStr(namaMapel);
+      const aliasClean = typeof normalisasiAliasMapel === 'function' ? normalisasiAliasMapel(namaMapel) : namaClean;
+
+      const rowsMapelIni = (state.raporNilaiList || [])
+        .filter(item => {
+          if (tahunClean && normStr(item.tahun_pelajaran) !== tahunClean) return false;
+          if (semClean && normStr(item.semester) !== semClean) return false;
+          if (normStr(item.kelas) !== kelasClean) return false;
+          const ik = normStr(item.kode_mapel);
+          const inama = normStr(bersihkanNamaMapel(item.nama_mapel));
+          const ialias = typeof normalisasiAliasMapel === 'function' ? normalisasiAliasMapel(item.nama_mapel) : inama;
+          return (kodeClean && ik === kodeClean) || (namaClean && inama === namaClean) || (aliasClean && ialias === aliasClean);
+        })
+        .sort((a, b) => (typeof getWaktuUpdateRowNilai === 'function' ? getWaktuUpdateRowNilai(b) - getWaktuUpdateRowNilai(a) : 0));
+
+      // Ekstrak daftar materi dari baris server terbaru jika kotak materi masih kosong
+      const keyMateri = typeof getKunciMateriAktif === 'function' ? getKunciMateriAktif() : '';
+      if (keyMateri && (!state.materiMapelMap[keyMateri] || state.materiMapelMap[keyMateri].every(x => !String(x || '').trim()))) {
+        const sampleDenganMateri = rowsMapelIni.find(r => String(r.capaian_kompetensi || '').includes('menganalisis materi '));
+        if (sampleDenganMateri) {
+          const matchMat = String(sampleDenganMateri.capaian_kompetensi).match(/menganalisis materi\s+(.+?)\.$/);
+          if (matchMat && matchMat[1]) {
+            const pecahan = matchMat[1]
+              .replace(/,\s*serta\s+/g, ', ')
+              .replace(/\s+dan\s+/g, ', ')
+              .split(',')
+              .map(s => s.trim())
+              .filter(Boolean);
+            if (pecahan.length > 0) {
+              state.materiMapelMap[keyMateri] = pecahan;
+              if (typeof simpanCacheMateriMapel === 'function') simpanCacheMateriMapel();
+              if (typeof pastikanPanelInputMateriGuru === 'function') pastikanPanelInputMateriGuru();
+            }
+          }
+        }
+      }
+
+      // Isi ulang setiap baris textarea siswa dengan data terbaru dari server
+      document.querySelectorAll('#tbodyNilai tr[data-row-nisn]').forEach(tr => {
+        const nisn = tr.dataset.rowNisn;
+        const nama = tr.dataset.rowNama;
+        const capEl = document.getElementById(`capaian-${nisn}`);
+        if (!capEl) return;
+
+        const saved = cariNilaiSiswaUntukMapel(tahun, semester, kelas, nisn, kodeMapel, namaMapel, nama);
+        const capServer = String(saved?.capaian_kompetensi || '').trim();
+        if (capServer) {
+          capEl.value = capServer;
+          const isTemplateMurni = typeof _baseIsTeksTemplateOtomatis === 'function' ? _baseIsTeksTemplateOtomatis(capServer) : false;
+          const isMateriGen = capServer.includes('khususnya dalam memahami, menerapkan, dan menganalisis materi ') ||
+                              capServer.includes('terutama dalam memahami, menerapkan, dan menganalisis materi ');
+          capEl.dataset.auto = (isTemplateMurni || isMateriGen) ? '1' : '0';
+        }
+      });
+    };
+  }
+
+  // --- B. MODUL EKSTRAKURIKULER TERISOLASI PENUH (TIDAK MENIMPA FUNGSI INTI) ---
+  const EKSKUL_DEFAULT_TEMPLATES = {
+    'Pramuka': [
+      'Sangat aktif mengikuti kegiatan Pramuka, disiplin, mandiri, dan menguasai keterampilan kepramukaan.',
+      'Aktif mengikuti kegiatan Pramuka, disiplin, serta mampu bekerja sama dalam tim.',
+      'Cukup aktif mengikuti kegiatan Pramuka, masih perlu meningkatkan kedisiplinan dan keterampilan.',
+      'Kurang aktif mengikuti kegiatan Pramuka, perlu bimbingan kehadiran dan materi dasar.'
+    ],
+    'TBQ (Tulis Baca Qur\'an)': [
+      'Sangat aktif mengikuti kegiatan TBQ, fasih membaca dan rapi menulis Al-Qur\'an.',
+      'Aktif mengikuti kegiatan TBQ, lancar membaca serta baik dalam menulis Al-Qur\'an.',
+      'Cukup aktif mengikuti kegiatan TBQ, masih perlu bimbingan tajwid dan menulis Al-Qur\'an.',
+      'Kurang aktif mengikuti kegiatan TBQ, perlu pendampingan dasar membaca dan menulis Al-Qur\'an.'
+    ]
+  };
+
+  window.EkskulModule = {
+    config: {
+      'Pramuka': { nama: '', nip: '-', no_hp: '', kelas: [] },
+      'TBQ (Tulis Baca Qur\'an)': { nama: '', nip: '-', no_hp: '', kelas: [] }
+    },
+
+    getOpsiPredikat(jenis) {
+      const nama = String(jenis || '').trim();
+      if (EKSKUL_DEFAULT_TEMPLATES[nama]) return EKSKUL_DEFAULT_TEMPLATES[nama];
+      return [
+        `Sangat aktif mengikuti kegiatan ${nama}, disiplin, terampil, dan menunjukkan prestasi yang sangat baik.`,
+        `Aktif mengikuti kegiatan ${nama}, disiplin, serta mampu bekerja sama dalam tim dengan baik.`,
+        `Cukup aktif mengikuti kegiatan ${nama}, masih perlu meningkatkan kedisiplinan dan keterampilan.`,
+        `Kurang aktif mengikuti kegiatan ${nama}, perlu bimbingan kehadiran dan pembinaan dasar.`
+      ];
+    },
+
+    muatConfig() {
+      const base = {
+        'Pramuka': { nama: '', nip: '-', no_hp: '', kelas: [] },
+        'TBQ (Tulis Baca Qur\'an)': { nama: '', nip: '-', no_hp: '', kelas: [] }
+      };
+      let hasil = { ...base };
+
+      try {
+        const raw = localStorage.getItem('enilai_pembina_ekskul_v2');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') hasil = { ...hasil, ...parsed };
+        }
+      } catch (e) {}
+
+      const rows = (state.raporSettingMapel && state.raporSettingMapel['EKSKUL_PEMBINA']) || [];
+      if (rows.length > 0) {
+        const dariServer = {};
+        rows.forEach(row => {
+          const jenis = String(row.kode_mapel || '').trim();
+          if (!jenis) return;
+          let info = {};
+          try { info = JSON.parse(row.nama_mapel_cetak || '{}'); } catch (e) {}
+          dariServer[jenis] = {
+            nama: info.nama || '',
+            nip: info.nip || '-',
+            no_hp: info.no_hp || '',
+            kelas: Array.isArray(info.kelas) ? info.kelas : []
+          };
+        });
+        hasil = { ...base, ...dariServer };
+      }
+
+      this.config = hasil;
+    },
+
+    simpanCache() {
+      try {
+        localStorage.setItem('enilai_pembina_ekskul_v2', JSON.stringify(this.config));
+      } catch (e) {}
+    },
+
+    pasangOpsiLogin() {
+      const selRole = document.getElementById('loginRole');
+      if (!selRole) return;
+      if (!Array.from(selRole.options).some(o => o.value === 'PEMBINA_EKSKUL')) {
+        const opt = document.createElement('option');
+        opt.value = 'PEMBINA_EKSKUL';
+        opt.textContent = 'Pembina Ekstrakurikuler (Pramuka / TBQ / Lainnya)';
+        selRole.appendChild(opt);
+      }
+    },
+
+    pasangContainerDom() {
+      const mainEl = document.querySelector('#mainApp main') || document.getElementById('tab-admin-mapel')?.parentElement;
+      if (!mainEl) return;
+
+      if (!document.getElementById('tab-admin-ekskul')) {
+        const secAdmin = document.createElement('section');
+        secAdmin.id = 'tab-admin-ekskul';
+        secAdmin.className = 'tab-panel hidden space-y-4';
+        secAdmin.innerHTML = `
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <h2 class="font-bold text-base text-slate-800">Penetapan Pembina Ekstrakurikuler &amp; Kelas Binaan</h2>
+                <p class="text-xs text-slate-500">Pilih guru pembina untuk masing-masing ekstrakurikuler dan centang kelas yang menjadi binaannya.</p>
+              </div>
+              <button type="button" onclick="EkskulModule.simpanKeServer()"
+                class="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-lg shadow">
+                Simpan Penetapan Pembina ke Server
+              </button>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-blue-50/80 border border-blue-200 rounded-xl p-3 text-xs">
+              <div class="flex flex-wrap items-center gap-2 flex-1">
+                <span class="font-bold text-blue-950 whitespace-nowrap">+ Tambah Ekstrakurikuler Baru:</span>
+                <input type="text" id="inputNamaEkskulBaru"
+                  placeholder="Contoh: PMR, Paskibra, Futsal, Rohis, Seni Tari..."
+                  class="border border-blue-300 bg-white rounded-lg px-3 py-1.5 text-xs font-medium w-64 sm:w-72 focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+                <button type="button" onclick="EkskulModule.tambahJenisBaru()"
+                  class="px-3.5 py-1.5 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-lg shadow-sm whitespace-nowrap">
+                  + Tambahkan
+                </button>
+              </div>
+              <span class="text-[11px] text-slate-600">Klik <b>Simpan Penetapan Pembina ke Server</b> setelah selesai mengatur.</span>
+            </div>
+
+            <div id="containerAdminEkskulCards" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+          </div>
+        `;
+        mainEl.appendChild(secAdmin);
+      }
+
+      if (!document.getElementById('tab-pembina-ekskul')) {
+        const secPembina = document.createElement('section');
+        secPembina.id = 'tab-pembina-ekskul';
+        secPembina.className = 'tab-panel hidden space-y-4';
+        secPembina.innerHTML = `
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-4">
+            <div class="flex flex-wrap items-end justify-between gap-3 border-b border-slate-100 pb-3">
+              <div class="flex flex-wrap items-end gap-3">
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-600 mb-1">Ekstrakurikuler Binaan</label>
+                  <select id="filterJenisEkskulPembina" onchange="EkskulModule.onJenisChange(true)"
+                    class="border border-slate-300 bg-white rounded-lg px-3 py-1.5 text-xs font-bold text-blue-900 min-w-[210px]"></select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-600 mb-1">Kelas Binaan</label>
+                  <select id="filterKelasEkskulPembina" onchange="EkskulModule.renderTabelPembina()"
+                    class="border border-slate-300 bg-white rounded-lg px-3 py-1.5 text-xs font-bold text-slate-800 min-w-[150px]"></select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-600 mb-1">Isi Massal Semua Siswa Kelas Ini</label>
+                  <div class="flex items-center gap-1.5">
+                    <select id="selectTemplateMassalEkskul"
+                      class="border border-amber-300 bg-amber-50/70 rounded-lg px-2.5 py-1.5 text-xs font-medium max-w-[260px]"></select>
+                    <button type="button" onclick="EkskulModule.terapkanMassal()"
+                      class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg whitespace-nowrap">
+                      Terapkan ke Semua
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <button type="button" onclick="EkskulModule.simpanDeskripsiPembina()"
+                class="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded-lg shadow">
+                Simpan Deskripsi ke Server
+              </button>
+            </div>
+
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-xs border-collapse">
+                <thead class="bg-slate-100 text-slate-700 font-bold">
+                  <tr>
+                    <th class="p-2.5 text-center border-r border-b border-slate-300 w-10">No</th>
+                    <th class="p-2.5 text-left border-r border-b border-slate-300 w-28">NISN</th>
+                    <th class="p-2.5 text-left border-r border-b border-slate-300 min-w-[190px]">Nama Peserta Didik</th>
+                    <th class="p-2.5 text-left border-r border-b border-slate-300 min-w-[280px]">Pilihan Predikat / Deskripsi Cepat</th>
+                    <th class="p-2.5 text-left border-b border-slate-300 min-w-[300px]">Deskripsi Tampil di Rapor (Dapat Disesuaikan)</th>
+                  </tr>
+                </thead>
+                <tbody id="tbodyPembinaEkskul" class="divide-y divide-slate-200"></tbody>
+              </table>
+            </div>
+          </div>
+        `;
+        mainEl.appendChild(secPembina);
+      }
+    },
+
+    bukaTabAdminEkskul() {
+      this.pasangContainerDom();
+      this.muatConfig();
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.querySelectorAll('.nav-tab-btn').forEach(b => {
+        b.classList.remove('bg-blue-600', 'text-white');
+        b.classList.add('text-slate-300');
+      });
+      const panel = document.getElementById('tab-admin-ekskul');
+      const btn = document.getElementById('navbtn-admin-ekskul');
+      if (panel) panel.classList.remove('hidden');
+      if (btn) {
+        btn.classList.add('bg-blue-600', 'text-white');
+        btn.classList.remove('text-slate-300');
+      }
+      this.renderAdminCards();
+    },
+
+    renderAdminCards() {
+      const container = document.getElementById('containerAdminEkskulCards');
+      if (!container) return;
+
+      const kelasList = getUniqueKelasList();
+      const jenisList = Object.keys(this.config);
+
+      container.innerHTML = jenisList.map((jenis, jIdx) => {
+        const cfg = this.config[jenis] || { nama: '', nip: '-', no_hp: '', kelas: [] };
+        const selectedKelasSet = new Set((cfg.kelas || []).map(k => normStr(k)));
+        const isBawaan = Boolean(EKSKUL_DEFAULT_TEMPLATES[jenis]);
+
+        const guruOpts = `<option value="">-- Pilih Guru Pembina ${jenis} --</option>` +
+          state.guru.map(g => {
+            const nama = Utils.getGuruNama(g);
+            const nip = Utils.getGuruNIP(g);
+            const hp = Utils.getGuruHP(g);
+            const isSel = (cfg.no_hp && Utils.normalizePhone(cfg.no_hp) === hp) || (cfg.nama && normStr(cfg.nama) === normStr(nama));
+            return `<option value="${nama}|${nip}|${hp}" ${isSel ? 'selected' : ''}>${nama} (${hp || 'Tanpa HP'})</option>`;
+          }).join('');
+
+        const checklistHTML = kelasList.map(k => {
+          const checked = selectedKelasSet.has(normStr(k)) ? 'checked' : '';
+          return `
+            <label class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-blue-50/60 cursor-pointer text-xs">
+              <input type="checkbox" value="${k}" ${checked}
+                class="chk-kelas-ekskul-${jIdx} rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+              <span class="font-semibold text-slate-700">${k}</span>
+            </label>
+          `;
+        }).join('');
+
+        const btnHapus = !isBawaan
+          ? `<button type="button" onclick="EkskulModule.hapusJenisTambahan('${jenis.replace(/'/g, "\\'")}')"
+              class="px-2 py-0.5 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded text-[11px] font-bold">Hapus</button>`
+          : '';
+
+        return `
+          <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/70 space-y-3" data-ekskul-card="${jIdx}" data-ekskul-jenis="${jenis.replace(/"/g, '&quot;')}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="px-2.5 py-1 rounded-full bg-blue-100 text-blue-900 font-bold text-xs">${jIdx + 1}. Ekstrakurikuler ${jenis}</span>
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] font-semibold text-emerald-700">${selectedKelasSet.size} kelas dipilih</span>
+                ${btnHapus}
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Guru Pembina</label>
+              <select class="sel-pembina-ekskul w-full border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white font-semibold">
+                ${guruOpts}
+              </select>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="text-[11px] font-bold text-slate-600">Checklist Kelas Binaan:</label>
+                <div class="space-x-2 text-[11px]">
+                  <button type="button" onclick="EkskulModule.setChecklist(${jIdx}, true)" class="text-blue-700 hover:underline font-semibold">Pilih Semua</button>
+                  <span class="text-slate-300">|</span>
+                  <button type="button" onclick="EkskulModule.setChecklist(${jIdx}, false)" class="text-rose-600 hover:underline font-semibold">Kosongkan</button>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-56 overflow-y-auto p-1">
+                ${checklistHTML || '<p class="text-xs text-slate-400 col-span-3">Data kelas belum tersedia.</p>'}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    },
+
+    setChecklist(jIdx, status) {
+      document.querySelectorAll(`.chk-kelas-ekskul-${jIdx}`).forEach(cb => { cb.checked = status; });
+    },
+
+    bacaInputKartuSementara() {
+      document.querySelectorAll('#containerAdminEkskulCards [data-ekskul-card]').forEach((card, idx) => {
+        const jenis = card.dataset.ekskulJenis;
+        const selVal = card.querySelector('.sel-pembina-ekskul')?.value || '';
+        const [nama = '', nip = '-', no_hp = ''] = selVal ? selVal.split('|') : ['', '-', ''];
+        const kelasChecked = Array.from(card.querySelectorAll(`.chk-kelas-ekskul-${idx}:checked`)).map(cb => cb.value);
+        this.config[jenis] = { nama, nip, no_hp, kelas: kelasChecked };
+      });
+    },
+
+    tambahJenisBaru() {
+      const inp = document.getElementById('inputNamaEkskulBaru');
+      const namaBaru = String(inp?.value || '').trim();
+      if (!namaBaru) {
+        Utils.showToast('Ketik nama kegiatan ekstrakurikuler baru terlebih dahulu.', true);
+        return;
+      }
+      this.bacaInputKartuSementara();
+      if (Object.keys(this.config).some(k => normStr(k) === normStr(namaBaru))) {
+        Utils.showToast(`Ekstrakurikuler "${namaBaru}" sudah ada.`, true);
+        return;
+      }
+      this.config[namaBaru] = { nama: '', nip: '-', no_hp: '', kelas: [] };
+      this.simpanCache();
+      if (inp) inp.value = '';
+      this.renderAdminCards();
+      Utils.showToast(`Ekstrakurikuler "${namaBaru}" ditambahkan. Pilih pembina & kelas binaan lalu Simpan ke Server.`);
+    },
+
+    hapusJenisTambahan(jenis) {
+      if (EKSKUL_DEFAULT_TEMPLATES[jenis]) return;
+      this.bacaInputKartuSementara();
+      delete this.config[jenis];
+      this.simpanCache();
+      this.renderAdminCards();
+      Utils.showToast(`Ekstrakurikuler "${jenis}" dihapus. Klik Simpan Penetapan Pembina ke Server.`);
+    },
+
+    async simpanKeServer() {
+      this.bacaInputKartuSementara();
+      const payloadRecords = Object.entries(this.config).map(([jenis, cfg], idx) => ({
+        fase_key: 'EKSKUL_PEMBINA',
+        urutan: idx + 1,
+        kelompok: 'EKSKUL',
+        kode_mapel: jenis,
+        nama_mapel_cetak: JSON.stringify(cfg),
+        aktif: true
+      }));
+
+      state.raporSettingMapel['EKSKUL_PEMBINA'] = payloadRecords;
+      this.simpanCache();
+      saveLocalCache();
+      this.renderAdminCards();
+
+      try {
+        const { error } = await DBService.replaceSettingMapel('EKSKUL_PEMBINA', payloadRecords);
+        if (error) throw error;
+        Utils.showToast('Penetapan Pembina Ekstrakurikuler berhasil disimpan ke Server.');
+      } catch (err) {
+        Utils.showToast('Penetapan Pembina tersimpan di cache lokal.', true);
+      }
+    },
+
+    bukaDashboardPembina(tugasEkskul) {
+      this.pasangContainerDom();
+      document.getElementById('loginScreen').classList.add('hidden');
+      document.getElementById('mainApp').classList.remove('hidden');
+      document.getElementById('roleBadge').textContent = 'PEMBINA EKSTRAKURIKULER';
+      document.getElementById('userInfoSubtitle').textContent = `${state.user.nama} • ${APP_CONFIG.NAMA_SEKOLAH}`;
+
+      const nav = document.getElementById('navTabs');
+      nav.innerHTML = `
+        <button type="button" id="navbtn-pembina-ekskul"
+          class="nav-tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition bg-blue-600 text-white">
+          1. Input Deskripsi Ekstrakurikuler Siswa Binaan
+        </button>
+      `;
+
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById('tab-pembina-ekskul')?.classList.remove('hidden');
+
+      const selJenis = document.getElementById('filterJenisEkskulPembina');
+      if (selJenis) {
+        selJenis.innerHTML = tugasEkskul.map(t => `<option value="${t.jenis}">${t.jenis}</option>`).join('');
+      }
+      this.onJenisChange(true);
+    },
+
+    onJenisChange(renderTable = true) {
+      const tugas = state.user?.tugasEkskul || [];
+      const selJenis = document.getElementById('filterJenisEkskulPembina');
+      const selKelas = document.getElementById('filterKelasEkskulPembina');
+      const selMassal = document.getElementById('selectTemplateMassalEkskul');
+      if (!selJenis || !selKelas) return;
+
+      const jenisAktif = selJenis.value;
+      const tugasObj = tugas.find(t => t.jenis === jenisAktif) || tugas[0];
+      const kelasBinaan = tugasObj ? tugasObj.kelas : [];
+
+      const prevKelas = selKelas.value;
+      selKelas.innerHTML = kelasBinaan.map(k => `<option value="${k}">${k}</option>`).join('');
+      if (prevKelas && kelasBinaan.includes(prevKelas)) selKelas.value = prevKelas;
+
+      if (selMassal) {
+        const opsiList = this.getOpsiPredikat(jenisAktif);
+        selMassal.innerHTML = `<option value="">-- Pilih Predikat Massal --</option>` +
+          opsiList.map((teks, i) => `<option value="${teks.replace(/"/g, '&quot;')}">${i + 1}. ${teks}</option>`).join('');
+      }
+
+      if (renderTable) this.renderTabelPembina();
+    },
+
+    terapkanMassal() {
+      const val = document.getElementById('selectTemplateMassalEkskul')?.value || '';
+      if (!val) {
+        Utils.showToast('Pilih salah satu deskripsi massal terlebih dahulu.', true);
+        return;
+      }
+      document.querySelectorAll('#tbodyPembinaEkskul tr[data-ekskul-nisn]').forEach(tr => {
+        const nisn = tr.dataset.ekskulNisn;
+        const sel = document.getElementById(`sel-ekskul-${nisn}`);
+        const txt = document.getElementById(`txt-ekskul-${nisn}`);
+        if (sel) sel.value = val;
+        if (txt) txt.value = val;
+      });
+      Utils.showToast('Deskripsi massal diterapkan ke seluruh siswa di kelas ini.');
+    },
+
+    renderTabelPembina() {
+      const tahun = document.getElementById('globalTahun')?.value || '2026/2027';
+      const semester = document.getElementById('globalSemester')?.value || 'Ganjil';
+      const jenisAktif = document.getElementById('filterJenisEkskulPembina')?.value || '';
+      const kelas = document.getElementById('filterKelasEkskulPembina')?.value || '';
+      const tbody = document.getElementById('tbodyPembinaEkskul');
+      if (!tbody || !kelas) return;
+
+      const opsiList = this.getOpsiPredikat(jenisAktif);
+      const siswaKelas = state.siswa
+        .filter(s => normStr(Utils.getSiswaKelas(s)) === normStr(kelas))
+        .sort((a, b) => Utils.getSiswaNama(a).localeCompare(Utils.getSiswaNama(b), 'id'));
+
+      if (siswaKelas.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="p-6 text-center text-slate-500">Tidak ada data siswa pada kelas ${kelas}.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = siswaKelas.map((s, idx) => {
+        const nisn = Utils.getSiswaNISN(s);
+        const nama = Utils.getSiswaNama(s);
+        const savedPel = state.raporPelengkap[`${tahun}|${semester}|${kelas}|${nisn}`];
+        const ekskulArr = Array.isArray(savedPel?.data_ekskul) ? savedPel.data_ekskul : [];
+        const existingItem = ekskulArr.find(item => normStr(item.kegiatan) === normStr(jenisAktif));
+        const ketTersimpan = existingItem?.keterangan || '';
+
+        const dropdownOpts = `<option value="">-- Pilih Deskripsi ${jenisAktif} --</option>` +
+          opsiList.map((teks, i) => {
+            const selected = ketTersimpan === teks ? 'selected' : '';
+            return `<option value="${teks.replace(/"/g, '&quot;')}" ${selected}>${i + 1}. ${teks}</option>`;
+          }).join('');
+
+        return `
+          <tr class="hover:bg-slate-50" data-ekskul-nisn="${nisn}">
+            <td class="p-2 text-center border-r border-slate-200 text-slate-500">${idx + 1}</td>
+            <td class="p-2 border-r border-slate-200 font-mono text-slate-600">${nisn}</td>
+            <td class="p-2 border-r border-slate-200 font-semibold text-slate-800">${nama}</td>
+            <td class="p-1.5 border-r border-slate-200">
+              <select id="sel-ekskul-${nisn}"
+                onchange="document.getElementById('txt-ekskul-${nisn}').value = this.value"
+                class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">
+                ${dropdownOpts}
+              </select>
+            </td>
+            <td class="p-1.5">
+              <textarea rows="2" id="txt-ekskul-${nisn}"
+                placeholder="Pilih dropdown di samping atau ketik penyesuaian deskripsi..."
+                class="w-full border border-slate-300 rounded-lg px-2.5 py-1 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none">${ketTersimpan}</textarea>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    },
+
+    async simpanDeskripsiPembina() {
+      const tahun = document.getElementById('globalTahun')?.value || '2026/2027';
+      const semester = document.getElementById('globalSemester')?.value || 'Ganjil';
+      const jenisAktif = document.getElementById('filterJenisEkskulPembina')?.value || '';
+      const kelas = document.getElementById('filterKelasEkskulPembina')?.value || '';
+      if (!jenisAktif || !kelas) return;
+
+      const rows = document.querySelectorAll('#tbodyPembinaEkskul tr[data-ekskul-nisn]');
+      let tersimpanCount = 0;
+      let adaErrorServer = false;
+
+      for (const tr of rows) {
+        const nisn = tr.dataset.ekskulNisn;
+        const ketBaru = document.getElementById(`txt-ekskul-${nisn}`)?.value.trim() || '';
+        const key = `${tahun}|${semester}|${kelas}|${nisn}`;
+
+        const siswaObj = state.siswa.find(s => Utils.getSiswaNISN(s) === nisn);
+        const absDefault = siswaObj ? hitungAbsensiDariServer(siswaObj) : { sakit: 0, izin: 0, alpa: 0 };
+
+        const existing = state.raporPelengkap[key] || {
+          tahun_pelajaran: tahun,
+          semester: semester,
+          kelas: kelas,
+          nisn: nisn,
+          data_pkl: [],
+          data_ekskul: [],
+          sakit: absDefault.sakit,
+          izin: absDefault.izin,
+          tanpa_keterangan: absDefault.alpa,
+          tanggal_cetak: document.getElementById('inputTanggalCetak')?.value?.trim() || 'Wakatobi, 19 Desember 2026'
+        };
+
+        const ekskulLain = (Array.isArray(existing.data_ekskul) ? existing.data_ekskul : [])
+          .filter(item => normStr(item.kegiatan) !== normStr(jenisAktif));
+
+        if (ketBaru) {
+          ekskulLain.push({ kegiatan: jenisAktif, keterangan: ketBaru });
+        }
+
+        const record = { ...existing, data_ekskul: ekskulLain };
+        delete record.id;
+        state.raporPelengkap[key] = record;
+
+        try {
+          const { error } = await DBService.upsertPelengkap(record);
+          if (error) throw error;
+          tersimpanCount++;
+        } catch (err) {
+          adaErrorServer = true;
+        }
+      }
+
+      saveLocalCache();
+      if (!adaErrorServer) {
+        Utils.showToast(`Berhasil menyimpan ${tersimpanCount} deskripsi ${jenisAktif} kelas ${kelas} ke Server.`);
+      } else {
+        Utils.showToast(`Deskripsi ${jenisAktif} tersimpan di cache lokal (sebagian gagal sinkron server).`, true);
+      }
+    }
+  };
+
+  // Pasang opsi login & listener terisolasi untuk PEMBINA_EKSKUL
+  EkskulModule.pasangOpsiLogin();
+  EkskulModule.muatConfig();
+
+  const loginRoleEl = document.getElementById('loginRole');
+  const loginFormEl = document.getElementById('loginForm');
+
+  if (loginRoleEl) {
+    loginRoleEl.addEventListener('change', (e) => {
+      if (e.target.value === 'PEMBINA_EKSKUL') {
+        const label = document.getElementById('loginUserLabel');
+        const input = document.getElementById('loginUsername');
+        if (label) label.textContent = 'Nomor HP Pembina Ekstrakurikuler';
+        if (input) input.placeholder = 'Contoh: 085298875399';
+      }
+    });
+  }
+
+  if (loginFormEl) {
+    loginFormEl.addEventListener('submit', async (e) => {
+      if (document.getElementById('loginRole')?.value !== 'PEMBINA_EKSKUL') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+
+      const userRaw = document.getElementById('loginUsername').value.trim();
+      const passRaw = document.getElementById('loginPassword').value.trim();
+      const alertBox = document.getElementById('loginAlert');
+      alertBox.classList.add('hidden');
+
+      if (state.guru.length === 0) await syncAllFromServer(false);
+      EkskulModule.muatConfig();
+
+      const hpInput = Utils.normalizePhone(userRaw);
+      const foundGuru = state.guru.find(g => Utils.getGuruHP(g) === hpInput);
+      if (!foundGuru) {
+        alertBox.textContent = 'Nomor HP tidak ditemukan pada data guru di Server.';
+        alertBox.classList.remove('hidden');
+        return;
+      }
+
+      const validPass = String(foundGuru.password || foundGuru.PASSWORD || '123456').trim();
+      if (passRaw !== validPass && passRaw !== '123456') {
+        alertBox.textContent = 'Kata sandi salah. Gunakan sandi default 123456.';
+        alertBox.classList.remove('hidden');
+        return;
+      }
+
+      const namaGuru = Utils.getGuruNama(foundGuru);
+      const tugasEkskul = [];
+      Object.entries(EkskulModule.config).forEach(([jenis, cfg]) => {
+        const cocokHP = cfg.no_hp && Utils.normalizePhone(cfg.no_hp) === hpInput;
+        const cocokNama = cfg.nama && normStr(cfg.nama) === normStr(namaGuru);
+        if ((cocokHP || cocokNama) && Array.isArray(cfg.kelas) && cfg.kelas.length > 0) {
+          tugasEkskul.push({ jenis, kelas: cfg.kelas });
+        }
+      });
+
+      if (tugasEkskul.length === 0) {
+        alertBox.textContent = 'Akun Anda belum ditetapkan sebagai Pembina Ekstrakurikuler atau kelas binaan belum dicentang oleh Admin.';
+        alertBox.classList.remove('hidden');
+        return;
+      }
+
+      state.user = {
+        role: 'PEMBINA_EKSKUL',
+        nama: namaGuru,
+        nip: Utils.getGuruNIP(foundGuru),
+        no_hp: hpInput,
+        mapelList: [],
+        kelasBinaan: '',
+        tugasEkskul
+      };
+
+      EkskulModule.bukaDashboardPembina(tugasEkskul);
+    }, true);
+  }
+
+  // Sisipkan tombol tab "5. Pembina Ekstrakurikuler" khusus saat Admin masuk tanpa menimpa buildNavigationByRole
+  const navTabsEl = document.getElementById('navTabs');
+  if (navTabsEl && typeof MutationObserver !== 'undefined') {
+    const obs = new MutationObserver(() => {
+      if (state.user?.role === 'ADMIN' && !document.getElementById('navbtn-admin-ekskul')) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'navbtn-admin-ekskul';
+        btn.onclick = () => EkskulModule.bukaTabAdminEkskul();
+        btn.className = 'nav-tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition text-slate-300 hover:bg-slate-700';
+        btn.textContent = '5. Pembina Ekstrakurikuler';
+        navTabsEl.appendChild(btn);
+      }
+    });
+    obs.observe(navTabsEl, { childList: true });
+  }
+})();
