@@ -4240,3 +4240,48 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
   // Jalankan langsung saat skrip dimuat
   bersihkanDataMengulangDariState();
 })();
+// ================= SINKRON PEMBLOKIRAN "(MENGULANG)" PADA HASIL UJIAN SAS & ALIAS MAPEL =================
+(function initBlokirMengulangHasilUjianDanAlias() {
+  const isMengulang = (teks) => /\(\s*mengulang\s*\)/i.test(String(teks || ''));
+
+  function saringHasilUjianMengulang() {
+    if (Array.isArray(state.hasilUjian)) {
+      state.hasilUjian = state.hasilUjian.filter(h =>
+        !isMengulang(h.kode_mapel) &&
+        !isMengulang(h.KODE_MAPEL) &&
+        !isMengulang(h.mapel) &&
+        !isMengulang(h.MAPEL) &&
+        !isMengulang(h.nama_mapel) &&
+        !isMengulang(h.NAMA_MAPEL)
+      );
+    }
+  }
+
+  // 1. Saring hasil_ujian setiap kali sinkronisasi server berjalan agar nilai SAS "(Mengulang)" tidak pernah tersedot
+  const _prevSyncMengulang = syncAllFromServer;
+  syncAllFromServer = async function (notify = false) {
+    await _prevSyncMengulang(notify);
+    saringHasilUjianMengulang();
+  };
+
+  // 2. Pastikan cariNilaiSASServer juga selalu mengabaikan entri "(Mengulang)"
+  const _prevCariNilaiSAS = cariNilaiSASServer;
+  cariNilaiSASServer = function (siswa, kodeMapel, namaMapel) {
+    saringHasilUjianMengulang();
+    return _prevCariNilaiSAS(siswa, kodeMapel, namaMapel);
+  };
+
+  // 3. Pastikan saat mencari nilai rapor, baris dengan kode_mapel atau nama_mapel "(Mengulang)" tidak pernah
+  //    dicocokkan lewat alias "TKJ" -> "Teknik Komputer dan Jaringan"
+  const _prevCariNilaiRapor = cariNilaiSiswaUntukMapel;
+  cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, namaMapel, namaSiswa = '') {
+    if (Array.isArray(state.raporNilaiList)) {
+      state.raporNilaiList = state.raporNilaiList.filter(r =>
+        !isMengulang(r.nama_mapel) && !isMengulang(r.kode_mapel)
+      );
+    }
+    return _prevCariNilaiRapor(tahun, semester, kelas, nisn, kodeMapel, namaMapel, namaSiswa);
+  };
+
+  saringHasilUjianMengulang();
+})();
