@@ -4367,3 +4367,143 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     await _prevSyncBeforeCleanCache(notify);
   };
 })();
+// ================= PEMULIHAN LANGSUNG DATA SUPABASE KE FORM GURU (ANTI-MISS KODE/NAMA MAPEL) =================
+(function initPulihkanLangsungDariSupabase() {
+  // Simpan salinan mentah seluruh baris rapor_nilai dari Supabase sebelum tersaring apapun
+  state.rawRaporNilaiServer = state.rawRaporNilaiServer || [];
+
+  const _origFetchRaporRaw = DBService.fetchAllRaporTables.bind(DBService);
+  DBService.fetchAllRaporTables = async function () {
+    const res = await _origFetchRaporRaw();
+    state.rawRaporNilaiServer = Array.isArray(res.raporNilai) ? [...res.raporNilai] : [];
+    return res;
+  };
+
+  function normKelasFleksibel(k) {
+    return String(k || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  }
+
+  function cariBarisTerbaikUntukFormGuru(tahun, semester, kelas, nisn, namaSiswa, kodeMapel, namaMapel) {
+    const sumber = (state.rawRaporNilaiServer && state.rawRaporNilaiServer.length > 0)
+      ? state.rawRaporNilaiServer
+      : (state.raporNilaiList || []);
+
+    const kTarget = normKelasFleksibel(kelas);
+    const nisnTarget = normNISN(nisn);
+    const namaTarget = normStr(namaSiswa);
+    const semTarget = normStr(semester);
+
+    // Ambil semua baris milik siswa ini pada kelas & semester yang sama
+    const milikSiswa = sumber.filter(r => {
+      if (normKelasFleksibel(r.kelas) !== kTarget) return false;
+      if (semTarget && r.semester && normStr(r.semester) !== semTarget) return false;
+      const rNisn = normNISN(r.nisn);
+      const rNama = normStr(r.nama_siswa);
+      return (nisnTarget && rNisn === nisnTarget) || (namaTarget && rNama === namaTarget);
+    });
+
+    if (milikSiswa.length === 0) return null;
+
+    const kodeTarget = normStr(kodeMapel);
+    const namaBersihTarget = normStr(bersihkanNamaMapel(namaMapel));
+    const aliasTarget = typeof normalisasiAliasMapel === 'function' ? normalisasiAliasMapel(namaMapel) : namaBersihTarget;
+
+    // 1. Prioritaskan yang cocok kode_mapel atau nama_mapel/alias (termasuk jika guru penginputnya adalah user yang sedang login)
+    const guruLogin = normStr(state.user?.nama || '');
+    const cocokMapel = milikSiswa.filter(r => {
+      const rk = normStr(r.kode_mapel);
+      const rn = normStr(bersihkanNamaMapel(r.nama_mapel));
+      const ral = typeof normalisasiAliasMapel === 'function' ? normalisasiAliasMapel(r.nama_mapel) : rn;
+      return (kodeTarget && rk === kodeTarget) ||
+             (namaBersihTarget && rn === namaBersihTarget) ||
+             (aliasTarget && ral === aliasTarget);
+    });
+
+    if (cocokMapel.length > 0) {
+      // Utamakan baris yang memiliki nilai sumatif/SAS > 0 atau yang diinput oleh guru login
+      return (
+        cocokMapel.find(r => guruLogin && normStr(r.guru_penginput) === guruLogin && (Number(r.nilai_akhir_bulat) > 0 || (Array.isArray(r.nilai_sumatif) && r.nilai_sumatif.some(v => v !== null)))) ||
+        cocokMapel.find(r => Number(r.nilai_akhir_bulat) > 0 || (Array.isArray(r.nilai_sumatif) && r.nilai_sumatif.some(v => v !== null))) ||
+        cocokMapel[0]
+      );
+    }
+
+    // 2. Fallback: jika kode_mapel di Supabase berbeda, cek baris milik siswa yang diinput oleh guru yang sedang login
+    if (guruLogin) {
+      const milikGuruIni = milikSiswa.find(r => normStr(r.guru_penginput) === guruLogin);
+      if (milikGuruIni) return milikGuruIni;
+    }
+
+    return null;
+  }
+
+  const _prevRenderTabelNilaiFinal = renderTabelNilai;
+  renderTabelNilai = function () {
+    _prevRenderTabelNilaiFinal();
+
+    const tahun = document.getElementById('globalTahun')?.value || '';
+    const semester = document.getElementById('globalSemester')?.value || '';
+    const selKelas = document.getElementById('filterKelasNilai');
+    const kelas = selKelas?.options[selKelas.selectedIndex]?.value || selKelas?.value || '';
+    const selMapel = document.getElementById('filterMapelNilai');
+    const kodeMapel = selMapel?.value || '';
+    const namaMapel = bersihkanNamaMapel(selMapel?.options[selMapel.selectedIndex]?.text || kodeMapel);
+
+    if (!kelas) return;
+
+    let jumlahTerisiDariServer = 0;
+    document.querySelectorAll('#tbodyNilai tr[data-row-nisn]').forEach(tr => {
+      const nisn = tr.dataset.rowNisn;
+      const nama = tr.dataset.rowNama;
+      const rowServer = cariBarisTerbaikUntukFormGuru(tahun, semester, kelas, nisn, nama, kodeMapel, namaMapel);
+      if (!rowServer) return;
+
+      const tpArr = Array.isArray(rowServer.nilai_sumatif) ? rowServer.nilai_sumatif : [];
+      const tpInputs = tr.querySelectorAll(`.inp-tp-${nisn}`);
+      tpInputs.forEach((inp, idx) => {
+        if (tpArr[idx] !== undefined && tpArr[idx] !== null && tpArr[idx] !== '') {
+          inp.value = tpArr[idx];
+        }
+      });
+
+      const sasInp = document.getElementById(`sas-${nisn}`);
+      if (sasInp && rowServer.nilai_sas !== undefined && rowServer.nilai_sas !== null && Number(rowServer.nilai_sas) > 0) {
+        sasInp.value = rowServer.nilai_sas;
+      }
+
+      if (typeof hitungBarisNilai === 'function') {
+        hitungBarisNilai(nisn);
+      }
+
+      const capEl = document.getElementById(`capaian-${nisn}`);
+      const capServer = String(rowServer.capaian_kompetensi || '').trim();
+      if (capEl && capServer) {
+        capEl.value = capServer;
+        capEl.dataset.auto = '0';
+      }
+
+      if (tpArr.some(v => v !== null && v !== '') || Number(rowServer.nilai_sas) > 0 || capServer) {
+        jumlahTerisiDariServer++;
+      }
+    });
+
+    // Tampilkan info ringkas status data server untuk kelas aktif agar mudah dipantau
+    const judulEl = document.getElementById('judulTabelNilai');
+    if (judulEl && judulEl.parentElement) {
+      let infoBar = document.getElementById('infoStatusDataServerMapel');
+      if (!infoBar) {
+        infoBar = document.createElement('div');
+        infoBar.id = 'infoStatusDataServerMapel';
+        infoBar.className = 'mt-1.5 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md px-2.5 py-1 inline-block';
+        judulEl.parentElement.appendChild(infoBar);
+      }
+      const sumber = (state.rawRaporNilaiServer && state.rawRaporNilaiServer.length > 0) ? state.rawRaporNilaiServer : (state.raporNilaiList || []);
+      const mapelTersimpanDiKelas = Array.from(new Set(
+        sumber
+          .filter(r => normKelasFleksibel(r.kelas) === normKelasFleksibel(kelas))
+          .map(r => `${r.nama_mapel || '-'} [${r.kode_mapel || '-'}]`)
+      ));
+      infoBar.textContent = `Status Server (${kelas}): ${jumlahTerisiDariServer} siswa dimuat | Data mapel tersedia di server untuk kelas ini: ${mapelTersimpanDiKelas.join(', ') || 'belum ada'}`;
+    }
+  };
+})();
