@@ -4565,3 +4565,17 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
 
   bersihkanSemuaMengulang();
 })();
+// ================= SEMBUNYIKAN BAR INFO STATUS SERVER DI ATAS TABEL NILAI =================
+(function initSembunyikanInfoStatusServer() {
+  const sembunyikan = () => {
+    const infoBar = document.getElementById('infoStatusDataServerMapel');
+    if (infoBar) infoBar.style.display = 'none';
+  };
+
+  sembunyikan();
+  const _prevRenderBeforeHideStatus = renderTabelNilai;
+  renderTabelNilai = function () {
+    _prevRenderBeforeHideStatus();
+    sembunyikan();
+  };
+})();
