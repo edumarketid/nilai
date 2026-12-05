@@ -3152,3 +3152,27 @@ getMapelSusunanByKelas = function (kelas) {
     aktif: true
   }));
 };
+// ================= PERBAIKAN ISOLASI DESKRIPSI PER MAPEL SAAT LOGIN SEBAGAI WALI KELAS =================
+selaraskanCapaianKompetensi = function (teksTersimpan, namaMapel, nilaiBulat) {
+  const mapelBersih = bersihkanNamaMapel(namaMapel);
+  const t = String(teksTersimpan || '').trim();
+
+  // Jika sudah ada teks tersimpan di database (baik hasil materi maupun editan manual guru),
+  // kembalikan APA ADANYA tanpa pernah mengambil state materi dari dropdown sesi login sebelumnya!
+  if (t && !_baseIsTeksTemplateOtomatis(t)) {
+    return t;
+  }
+
+  // Hanya jika kosong atau masih template bawaan murni, hasilkan deskripsi standar sesuai masing-masing mapel
+  return Number(nilaiBulat) > 0 ? Utils.generateCapaianOtomatis(mapelBersih, nilaiBulat) : '';
+};
+
+// Pastikan saat logout / berganti peran ke Wali Kelas, state input materi guru tidak ikut terbawa ke sesi Wali Kelas
+const _origMasukKeDashboard = masukKeDashboard;
+masukKeDashboard = function () {
+  _origMasukKeDashboard();
+  if (state.user?.role !== 'GURU') {
+    const panelMateri = document.getElementById('panelInputMateriGuru');
+    if (panelMateri) panelMateri.remove();
+  }
+};
