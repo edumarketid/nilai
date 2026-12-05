@@ -3391,3 +3391,72 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
       : (nilaiBulat > 0 ? Utils.generateCapaianOtomatis(bersihkanNamaMapel(namaMapel || terbaik.nama_mapel), nilaiBulat) : '')
   };
 };
+// ================= PASTIKAN DATA NILAI & DESKRIPSI TERBARU DARI SERVER SELALU DIPRIORITASKAN =================
+function getWaktuUpdateRowNilai(row) {
+  if (!row) return 0;
+  const tgl = row.updated_at || row.UPDATED_AT || row.created_at || row.CREATED_AT || '';
+  const ts = tgl ? Date.parse(tgl) : NaN;
+  if (!isNaN(ts)) return ts;
+  const numId = Number(row.id || row.ID || 0);
+  return isNaN(numId) ? 0 : numId;
+}
+
+const _prevCariNilaiSiswaUntukMapel = cariNilaiSiswaUntukMapel;
+cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, namaMapel, namaSiswa = '') {
+  const tahunClean = normStr(tahun);
+  const semClean = normStr(semester);
+  const kelasClean = normStr(kelas);
+  const nisnClean = normNISN(nisn);
+  const siswaClean = normStr(namaSiswa);
+  const kodeClean = normStr(kodeMapel);
+  const targetNamaBersih = normStr(bersihkanNamaMapel(namaMapel));
+  const targetAlias = normalisasiAliasMapel(namaMapel);
+
+  const candidates = state.raporNilaiList.filter(item => {
+    const tOk = !tahunClean || normStr(item.tahun_pelajaran) === tahunClean;
+    const sOk = !semClean || normStr(item.semester) === semClean;
+    const kOk = normStr(item.kelas) === kelasClean;
+    if (!tOk || !sOk || !kOk) return false;
+
+    const itemNisn = normNISN(item.nisn);
+    const itemNama = normStr(item.nama_siswa);
+    return (nisnClean && itemNisn === nisnClean) || (siswaClean && itemNama === siswaClean);
+  });
+
+  if (candidates.length === 0) {
+    return _prevCariNilaiSiswaUntukMapel(tahun, semester, kelas, nisn, kodeMapel, namaMapel, namaSiswa);
+  }
+
+  const matchedList = candidates.filter(item => {
+    const itemKode = normStr(item.kode_mapel);
+    const itemNama = normStr(bersihkanNamaMapel(item.nama_mapel));
+    const itemAlias = normalisasiAliasMapel(item.nama_mapel);
+
+    if (kodeClean && itemKode === kodeClean) return true;
+    if (targetNamaBersih && itemNama === targetNamaBersih) return true;
+    if (targetAlias && itemAlias === targetAlias) return true;
+    if (targetNamaBersih.length >= 6 && (itemNama.includes(targetNamaBersih) || targetNamaBersih.includes(itemNama))) return true;
+    if (targetAlias.length >= 6 && (itemAlias.includes(targetAlias) || targetAlias.includes(itemAlias))) return true;
+    return false;
+  });
+
+  if (matchedList.length === 0) return null;
+
+  // Urutkan dari yang PALING BARU disimpan di Supabase (berdasarkan updated_at / created_at / id terbesar)
+  const urutTerbaru = [...matchedList].sort((a, b) => getWaktuUpdateRowNilai(b) - getWaktuUpdateRowNilai(a));
+
+  // Ambil baris terbaru yang memiliki capaian_kompetensi terisi, jika tidak ada ambil baris terbaru
+  const terbaik =
+    urutTerbaru.find(item => String(item.capaian_kompetensi || '').trim() !== '') ||
+    urutTerbaru[0];
+
+  const capTersimpan = String(terbaik.capaian_kompetensi || '').trim();
+  const nilaiBulat = Number(terbaik.nilai_akhir_bulat || 0);
+
+  return {
+    ...terbaik,
+    capaian_kompetensi: capTersimpan
+      ? capTersimpan
+      : (nilaiBulat > 0 ? Utils.generateCapaianOtomatis(bersihkanNamaMapel(namaMapel || terbaik.nama_mapel), nilaiBulat) : '')
+  };
+};
