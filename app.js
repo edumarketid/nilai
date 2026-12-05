@@ -4152,3 +4152,91 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     obs.observe(navTabsEl, { childList: true });
   }
 })();
+// ================= BLOKIR TOTAL SEMUA MAPEL "(MENGULANG)" DI SELURUH APLIKASI E-NILAI =================
+(function initBlokirTotalMapelMengulang() {
+  const isMengulang = (teks) => /\(\s*mengulang\s*\)/i.test(String(teks || ''));
+
+  function bersihkanDataMengulangDariState() {
+    // 1. Saring keluar dari daftar master mapel di memori e-Nilai
+    if (Array.isArray(state.mapel)) {
+      state.mapel = state.mapel.filter(m =>
+        !isMengulang(Utils.getMapelNama(m)) && !isMengulang(Utils.getMapelKode(m))
+      );
+    }
+
+    // 2. Saring keluar dari seluruh susunan mapel per kelas / fase (termasuk jika terlanjur tersimpan di server/cache)
+    if (state.raporSettingMapel && typeof state.raporSettingMapel === 'object') {
+      Object.keys(state.raporSettingMapel).forEach(key => {
+        if (key === 'EKSKUL_PEMBINA') return;
+        if (Array.isArray(state.raporSettingMapel[key])) {
+          state.raporSettingMapel[key] = state.raporSettingMapel[key]
+            .filter(item => !isMengulang(item.nama_mapel_cetak) && !isMengulang(item.kode_mapel))
+            .map((item, idx) => ({ ...item, urutan: idx + 1 }));
+        }
+      });
+    }
+
+    // 3. Saring keluar dari daftar nilai rapor yang dimuat di memori sehingga tidak pernah terbaca ke rapor/rekap
+    if (Array.isArray(state.raporNilaiList)) {
+      state.raporNilaiList = state.raporNilaiList.filter(row =>
+        !isMengulang(row.nama_mapel) && !isMengulang(row.kode_mapel)
+      );
+    }
+    if (state.raporNilai && typeof state.raporNilai === 'object') {
+      Object.keys(state.raporNilai).forEach(k => {
+        const row = state.raporNilai[k];
+        if (row && (isMengulang(row.nama_mapel) || isMengulang(row.kode_mapel))) {
+          delete state.raporNilai[k];
+        }
+      });
+    }
+  }
+
+  // Jalankan pembersihan setiap kali data baru ditarik dari server atau cache lokal dimuat
+  const _origSyncAllFromServerMengulang = syncAllFromServer;
+  syncAllFromServer = async function (notify = false) {
+    await _origSyncAllFromServerMengulang(notify);
+    bersihkanDataMengulangDariState();
+    if (state.user) {
+      populateAllDropdowns();
+      refreshActiveView();
+    }
+  };
+
+  const _origLoadLocalCacheMengulang = loadLocalCache;
+  loadLocalCache = function () {
+    _origLoadLocalCacheMengulang();
+    bersihkanDataMengulangDariState();
+  };
+
+  // Pastikan dropdown guru juga tidak pernah menampilkan mapel "(Mengulang)"
+  const _origUpdateDropdownGuruMengulang = updateDropdownMapelUntukKelas;
+  updateDropdownMapelUntukKelas = function (kelasAktif) {
+    bersihkanDataMengulangDariState();
+    _origUpdateDropdownGuruMengulang(kelasAktif);
+
+    const selMapel = document.getElementById('filterMapelNilai');
+    if (selMapel) {
+      Array.from(selMapel.options).forEach(opt => {
+        if (isMengulang(opt.text) || isMengulang(opt.value)) opt.remove();
+      });
+    }
+    const badges = document.getElementById('mapelQuickBadges');
+    if (badges) {
+      Array.from(badges.querySelectorAll('button')).forEach(btn => {
+        if (isMengulang(btn.textContent)) btn.remove();
+      });
+    }
+  };
+
+  // Pastikan susunan mapel cetak per kelas selalu bersih dari "(Mengulang)"
+  const _origGetMapelSusunanMengulang = getMapelSusunanByKelas;
+  getMapelSusunanByKelas = function (kelas) {
+    bersihkanDataMengulangDariState();
+    const list = _origGetMapelSusunanMengulang(kelas) || [];
+    return list.filter(m => !isMengulang(m.nama_mapel_cetak) && !isMengulang(m.kode_mapel));
+  };
+
+  // Jalankan langsung saat skrip dimuat
+  bersihkanDataMengulangDariState();
+})();
