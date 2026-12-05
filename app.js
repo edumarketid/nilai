@@ -3229,3 +3229,80 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
 
   return resUtama;
 };
+// ================= PERBAIKAN PASTI SIMPAN DESKRIPSI MANUAL & MATERI KE SUPABASE =================
+simpanNilaiMapelKeServer = async function () {
+  const tahun = document.getElementById('globalTahun')?.value || '';
+  const semester = document.getElementById('globalSemester')?.value || '';
+  const selKelas = document.getElementById('filterKelasNilai');
+  const kelas = selKelas?.options[selKelas.selectedIndex]?.value || selKelas?.value || '';
+  const selMapel = document.getElementById('filterMapelNilai');
+  const kodeMapel = selMapel?.value || '';
+  const namaMapel = bersihkanNamaMapel(selMapel?.options[selMapel.selectedIndex]?.text || kodeMapel);
+
+  if (!kelas) {
+    Utils.showToast('Pilih kelas terlebih dahulu sebelum menyimpan.', true);
+    return;
+  }
+
+  const rows = document.querySelectorAll('#tbodyNilai tr[data-row-nisn]');
+  if (rows.length === 0) {
+    Utils.showToast(`Tidak ada baris siswa pada kelas ${kelas}.`, true);
+    return;
+  }
+
+  const materiArr = (state.materiMapelMap && state.materiMapelMap[getKunciMateriAktif()]) || [];
+  const payload = [];
+
+  rows.forEach(tr => {
+    const nisn = tr.dataset.rowNisn;
+    const namaSiswa = tr.dataset.rowNama;
+    const tpInputs = tr.querySelectorAll(`.inp-tp-${nisn}`);
+    const tpArr = Array.from(tpInputs).map(i => (i.value === '' ? null : parseFloat(i.value)));
+    const sasRaw = document.getElementById(`sas-${nisn}`)?.value ?? '';
+    const sasNum = sasRaw === '' ? 0 : parseFloat(sasRaw);
+    const calc = Utils.hitungAngkaRapor(tpArr, sasRaw, state.bobotSumatif, state.bobotSAS);
+
+    // Ambil LANGSUNG isi textarea di layar apa adanya!
+    const capEl = document.getElementById(`capaian-${nisn}`);
+    let teksTextarea = capEl ? capEl.value.trim() : '';
+
+    // Jika textarea benar-benar kosong tapi nilai > 0, baru buatkan otomatis
+    if (!teksTextarea && calc.bulat > 0) {
+      teksTextarea = bangunKalimatCapaianDenganMateri(namaMapel, calc.bulat, materiArr);
+      if (capEl) capEl.value = teksTextarea;
+    }
+
+    const key = `${tahun}|${semester}|${kelas}|${nisn}|${kodeMapel}`;
+    const record = {
+      tahun_pelajaran: tahun,
+      semester: semester,
+      kelas: kelas,
+      nisn: nisn,
+      nama_siswa: namaSiswa,
+      kode_mapel: kodeMapel,
+      nama_mapel: namaMapel,
+      nilai_sumatif: tpArr,
+      rata_sumatif: Number(calc.rata.toFixed(2)),
+      nilai_sas: Number(sasNum.toFixed(2)),
+      nilai_akhir_desimal: Number(calc.desimal.toFixed(2)),
+      nilai_akhir_bulat: calc.bulat,
+      capaian_kompetensi: teksTextarea,
+      guru_penginput: state.user?.nama || ''
+    };
+
+    state.raporNilai[key] = record;
+    payload.push(record);
+  });
+
+  state.raporNilaiList = Object.values(state.raporNilai);
+  saveLocalCache();
+
+  try {
+    const { error } = await DBService.upsertRaporNilai(payload);
+    if (error) throw error;
+    Utils.showToast(`Tersimpan ${payload.length} nilai & deskripsi ${namaMapel} ke Server.`);
+  } catch (err) {
+    console.error('Gagal simpan nilai ke server:', err);
+    Utils.showToast(`Gagal kirim ke server (${err.message || 'cek tabel rapor_nilai'}), data disimpan lokal.`, true);
+  }
+};
