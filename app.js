@@ -3176,3 +3176,56 @@ masukKeDashboard = function () {
     if (panelMateri) panelMateri.remove();
   }
 };
+// ================= PRIORITASKAN DESKRIPSI TERBARU / KUSTOM SAAT PENCARIAN NILAI RAPOR =================
+const _origCariNilaiSiswaUntukMapel = cariNilaiSiswaUntukMapel;
+cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, namaMapel, namaSiswa = '') {
+  const resUtama = _origCariNilaiSiswaUntukMapel(tahun, semester, kelas, nisn, kodeMapel, namaMapel, namaSiswa);
+
+  const tahunClean = normStr(tahun);
+  const semClean = normStr(semester);
+  const kelasClean = normStr(kelas);
+  const nisnClean = normNISN(nisn);
+  const siswaClean = normStr(namaSiswa);
+  const kodeClean = normStr(kodeMapel);
+  const targetNamaBersih = normStr(bersihkanNamaMapel(namaMapel));
+
+  // Cari semua baris kandidat untuk siswa & mapel yang sama (baik cocok kode maupun cocok nama mapel)
+  const semuaKandidatMapelIni = state.raporNilaiList.filter(item => {
+    const tOk = !tahunClean || normStr(item.tahun_pelajaran) === tahunClean;
+    const sOk = !semClean || normStr(item.semester) === semClean;
+    const kOk = normStr(item.kelas) === kelasClean;
+    if (!tOk || !sOk || !kOk) return false;
+
+    const itemNisn = normNISN(item.nisn);
+    const itemNama = normStr(item.nama_siswa);
+    const siswaCocok = (nisnClean && itemNisn === nisnClean) || (siswaClean && itemNama === siswaClean);
+    if (!siswaCocok) return false;
+
+    const itemKode = normStr(item.kode_mapel);
+    const itemNamaMapel = normStr(bersihkanNamaMapel(item.nama_mapel));
+    return (kodeClean && itemKode === kodeClean) || (targetNamaBersih && itemNamaMapel === targetNamaBersih);
+  });
+
+  if (semuaKandidatMapelIni.length === 0) return resUtama;
+
+  // Jika ada baris milik mapel ini yang sudah memiliki deskripsi kustom / materi (bukan template standar),
+  // pastikan baris tersebut yang dipakai!
+  const kandidatDenganDeskripsiKustom = [...semuaKandidatMapelIni]
+    .reverse()
+    .find(item => {
+      const cap = String(item.capaian_kompetensi || '').trim();
+      return cap && !_baseIsTeksTemplateOtomatis(cap);
+    });
+
+  if (kandidatDenganDeskripsiKustom) {
+    const baseObj = resUtama || kandidatDenganDeskripsiKustom;
+    return {
+      ...baseObj,
+      nilai_akhir_bulat: kandidatDenganDeskripsiKustom.nilai_akhir_bulat || baseObj.nilai_akhir_bulat,
+      nilai_akhir_desimal: kandidatDenganDeskripsiKustom.nilai_akhir_desimal || baseObj.nilai_akhir_desimal,
+      capaian_kompetensi: String(kandidatDenganDeskripsiKustom.capaian_kompetensi).trim()
+    };
+  }
+
+  return resUtama;
+};
