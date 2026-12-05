@@ -4285,3 +4285,85 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
 
   saringHasilUjianMengulang();
 })();
+// ================= PULIHKAN TAMPILAN NILAI ASLI DARI SUPABASE DI FORM GURU =================
+(function initPulihkanNilaiAsliDiFormGuru() {
+  const isMengulang = (teks) => /\(\s*mengulang\s*\)/i.test(String(teks || ''));
+
+  function apakahMapelSamaNonMengulang(kodeA, namaA, kodeB, namaB) {
+    if (isMengulang(kodeA) || isMengulang(namaA) || isMengulang(kodeB) || isMengulang(namaB)) {
+      return false;
+    }
+    const kA = normStr(kodeA);
+    const kB = normStr(kodeB);
+    if (kA && kB && kA === kB) return true;
+
+    const nA = normStr(bersihkanNamaMapel(namaA));
+    const nB = normStr(bersihkanNamaMapel(namaB));
+    if (nA && nB && nA === nB) return true;
+
+    const alA = typeof normalisasiAliasMapel === 'function' ? normalisasiAliasMapel(namaA) : nA;
+    const alB = typeof normalisasiAliasMapel === 'function' ? normalisasiAliasMapel(namaB) : nB;
+    if (alA && alB && alA === alB) return true;
+
+    return false;
+  }
+
+  // Perkuat pencarian baris nilai milik siswa untuk kelas & mapel aktif
+  const _prevCariNilaiBeforeRestore = cariNilaiSiswaUntukMapel;
+  cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, namaMapel, namaSiswa = '') {
+    const tahunClean = normStr(tahun);
+    const semClean = normStr(semester);
+    const kelasClean = normStr(kelas);
+    const nisnClean = normNISN(nisn);
+    const siswaClean = normStr(namaSiswa);
+
+    const kandidat = (state.raporNilaiList || []).filter(item => {
+      if (isMengulang(item.nama_mapel) || isMengulang(item.kode_mapel)) return false;
+      if (tahunClean && normStr(item.tahun_pelajaran) !== tahunClean) return false;
+      if (semClean && normStr(item.semester) !== semClean) return false;
+      if (normStr(item.kelas) !== kelasClean) return false;
+
+      const itemNisn = normNISN(item.nisn);
+      const itemNama = normStr(item.nama_siswa);
+      const siswaCocok = (nisnClean && itemNisn === nisnClean) || (siswaClean && itemNama === siswaClean);
+      if (!siswaCocok) return false;
+
+      return apakahMapelSamaNonMengulang(kodeMapel, namaMapel, item.kode_mapel, item.nama_mapel);
+    });
+
+    if (kandidat.length > 0) {
+      // Urutkan dari yang terbaru dan prioritaskan yang memiliki nilai sumatif/SAS terisi
+      const terurut = [...kandidat].sort((a, b) =>
+        (typeof getWaktuUpdateRowNilai === 'function' ? getWaktuUpdateRowNilai(b) - getWaktuUpdateRowNilai(a) : 0)
+      );
+      const terbaik =
+        terurut.find(r => (Array.isArray(r.nilai_sumatif) && r.nilai_sumatif.some(v => v !== null && v !== '')) || Number(r.nilai_akhir_bulat) > 0) ||
+        terurut[0];
+
+      const capTersimpan = String(terbaik.capaian_kompetensi || '').trim();
+      const nilaiBulat = Number(terbaik.nilai_akhir_bulat || 0);
+      return {
+        ...terbaik,
+        capaian_kompetensi: capTersimpan
+          ? capTersimpan
+          : (nilaiBulat > 0 ? Utils.generateCapaianOtomatis(bersihkanNamaMapel(namaMapel || terbaik.nama_mapel), nilaiBulat) : '')
+      };
+    }
+
+    return _prevCariNilaiBeforeRestore(tahun, semester, kelas, nisn, kodeMapel, namaMapel, namaSiswa);
+  };
+
+  // Bersihkan cache raporNilai lama di localStorage saat sinkronisasi agar murni mengambil dari server
+  const _prevSyncBeforeCleanCache = syncAllFromServer;
+  syncAllFromServer = async function (notify = false) {
+    try {
+      const raw = localStorage.getItem(APP_CONFIG.CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        delete parsed.raporNilai;
+        localStorage.setItem(APP_CONFIG.CACHE_KEY, JSON.stringify(parsed));
+      }
+    } catch (e) {}
+    await _prevSyncBeforeCleanCache(notify);
+  };
+})();
