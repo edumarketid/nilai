@@ -3306,3 +3306,88 @@ simpanNilaiMapelKeServer = async function () {
     Utils.showToast(`Gagal kirim ke server (${err.message || 'cek tabel rapor_nilai'}), data disimpan lokal.`, true);
   }
 };
+// ================= SINKRONISASI & PENCOCOKAN DESKRIPSI RAPOR UNTUK WALI KELAS & ADMIN =================
+// 1. Pastikan setiap kali Wali Kelas / Admin membuka tab Rekap atau Cetak Rapor F4, data terbaru ditarik dari Supabase
+const _origSwitchTab = switchTab;
+switchTab = function (tabId) {
+  _origSwitchTab(tabId);
+  if ((tabId === 'cetak' || tabId === 'rekap') && (state.user?.role === 'WALI_KELAS' || state.user?.role === 'ADMIN')) {
+    syncAllFromServer(false).then(() => {
+      if (tabId === 'cetak') renderPreviewRapor();
+      if (tabId === 'rekap') renderRekapWaliKelas();
+    });
+  }
+};
+
+// 2. Perkuat pencocokan mapel antara data tersimpan di rapor_nilai dengan Susunan Mapel Rapor (Wali Kelas & Admin)
+function normalisasiAliasMapel(teks) {
+  return normStr(bersihkanNamaMapel(teks))
+    .replace(/\bb\.\s*inggris\b/g, 'bahasa inggris')
+    .replace(/\bb\.\s*indonesia\b/g, 'bahasa indonesia')
+    .replace(/\bpai\b/g, 'pendidikan agama islam dan budi pekerti')
+    .replace(/\bpjok\b/g, 'penjasorkes')
+    .replace(/\bpkn\b|\bppkn\b/g, 'pendidikan pancasila')
+    .replace(/\btkj\b/g, 'teknik komputer dan jaringan')
+    .replace(/\btkr\b/g, 'teknik kendaraan ringan')
+    .trim();
+}
+
+cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, namaMapel, namaSiswa = '') {
+  const tahunClean = normStr(tahun);
+  const semClean = normStr(semester);
+  const kelasClean = normStr(kelas);
+  const nisnClean = normNISN(nisn);
+  const siswaClean = normStr(namaSiswa);
+  const kodeClean = normStr(kodeMapel);
+  const targetNamaBersih = normStr(bersihkanNamaMapel(namaMapel));
+  const targetAlias = normalisasiAliasMapel(namaMapel);
+
+  // Ambil semua baris nilai milik siswa ini pada tahun, semester, dan kelas yang sesuai
+  const candidates = state.raporNilaiList.filter(item => {
+    const tOk = !tahunClean || normStr(item.tahun_pelajaran) === tahunClean;
+    const sOk = !semClean || normStr(item.semester) === semClean;
+    const kOk = normStr(item.kelas) === kelasClean;
+    if (!tOk || !sOk || !kOk) return false;
+
+    const itemNisn = normNISN(item.nisn);
+    const itemNama = normStr(item.nama_siswa);
+    return (nisnClean && itemNisn === nisnClean) || (siswaClean && itemNama === siswaClean);
+  });
+
+  if (candidates.length === 0) return null;
+
+  // Kumpulkan semua kandidat yang cocok secara kode_mapel ATAU nama_mapel ATAU alias nama mapel
+  const matchedList = candidates.filter(item => {
+    const itemKode = normStr(item.kode_mapel);
+    const itemNama = normStr(bersihkanNamaMapel(item.nama_mapel));
+    const itemAlias = normalisasiAliasMapel(item.nama_mapel);
+
+    if (kodeClean && itemKode === kodeClean) return true;
+    if (targetNamaBersih && itemNama === targetNamaBersih) return true;
+    if (targetAlias && itemAlias === targetAlias) return true;
+    if (targetNamaBersih.length >= 6 && (itemNama.includes(targetNamaBersih) || targetNamaBersih.includes(itemNama))) return true;
+    if (targetAlias.length >= 6 && (itemAlias.includes(targetAlias) || targetAlias.includes(itemAlias))) return true;
+    return false;
+  });
+
+  if (matchedList.length === 0) return null;
+
+  // Prioritaskan baris yang memiliki deskripsi kustom / materi (bukan template standar) dan paling baru
+  const terbaik =
+    [...matchedList].reverse().find(item => {
+      const cap = String(item.capaian_kompetensi || '').trim();
+      return cap && !_baseIsTeksTemplateOtomatis(cap);
+    }) ||
+    [...matchedList].reverse().find(item => Number(item.nilai_akhir_bulat) > 0) ||
+    matchedList[matchedList.length - 1];
+
+  const capTersimpan = String(terbaik.capaian_kompetensi || '').trim();
+  const nilaiBulat = Number(terbaik.nilai_akhir_bulat || 0);
+
+  return {
+    ...terbaik,
+    capaian_kompetensi: capTersimpan
+      ? capTersimpan
+      : (nilaiBulat > 0 ? Utils.generateCapaianOtomatis(bersihkanNamaMapel(namaMapel || terbaik.nama_mapel), nilaiBulat) : '')
+  };
+};
