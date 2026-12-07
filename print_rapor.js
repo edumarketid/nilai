@@ -1166,3 +1166,46 @@ Object.assign(RaporPrinter, {
     return pagesHTML;
   }
 });
+// ================= RATA TENGAH HORIZONTAL KOLOM MATA PELAJARAN RAPOR (UMUM & KEJURUAN) =================
+(function initCenterKolomMapelRapor() {
+  function terapkanCenterMapel(doc) {
+    if (!doc) return;
+    doc.querySelectorAll('table').forEach(tbl => {
+      const teksTabel = tbl.textContent || '';
+      // Pastikan hanya menyasar tabel yang berisi Kelompok Mata Pelajaran Umum / Kejuruan
+      if (!/Kelompok\s+Mata\s+Pelajaran\s+(Umum|Kejuruan)/i.test(teksTabel)) return;
+
+      tbl.querySelectorAll('tbody tr, tr').forEach(tr => {
+        const cells = tr.querySelectorAll('td');
+        // Baris mata pelajaran reguler memiliki 4 kolom: [0]=No, [1]=Nama Mapel, [2]=Nilai Akhir, [3]=Capaian Kompetensi
+        if (cells.length >= 4 && !cells[1].hasAttribute('colspan')) {
+          cells[1].style.setProperty('text-align', 'center', 'important');
+        }
+      });
+    });
+  }
+
+  // 1. Jalankan pada halaman pratinjau utama saat dimuat & setiap ada perubahan DOM
+  const runMain = () => terapkanCenterMapel(document);
+  if (document.body) {
+    new MutationObserver(runMain).observe(document.body, { childList: true, subtree: true });
+  }
+  window.addEventListener('DOMContentLoaded', runMain);
+  runMain();
+
+  // 2. Jalankan jika print_rapor.js mencetak lewat jendela baru (window.open)
+  const _origOpen = window.open;
+  window.open = function (...args) {
+    const win = _origOpen.apply(this, args);
+    if (win) {
+      [50, 150, 400, 800].forEach(delay => {
+        setTimeout(() => {
+          try {
+            if (win.document) terapkanCenterMapel(win.document);
+          } catch (e) {}
+        }, delay);
+      });
+    }
+    return win;
+  };
+})();
