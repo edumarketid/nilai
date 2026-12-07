@@ -240,21 +240,3 @@ tbody tr:hover .sticky-col-no {
     break-after: auto;
   }
 }
-/* ================= RATA TENGAH HORIZONTAL KOLOM MATA PELAJARAN PADA CETAK RAPOR ================= */
-@media all {
-  /* Target hanya sel ke-2 (kolom Mata Pelajaran) pada tabel nilai rapor utama */
-  #raporPrintArea table:first-of-type tbody td:nth-child(2),
-  .rapor-sheet table:first-of-type tbody td:nth-child(2),
-  .rapor-page table:first-of-type tbody td:nth-child(2),
-  table.tabel-nilai-rapor tbody td:nth-child(2) {
-    text-align: center !important;
-  }
-
-  /* Pastikan baris judul kelompok ("A. Kelompok Mata Pelajaran Umum" & "B. Kelompok Mata Pelajaran Kejuruan") tetap rata kiri */
-  #raporPrintArea table:first-of-type tbody td[colspan],
-  .rapor-sheet table:first-of-type tbody td[colspan],
-  .rapor-page table:first-of-type tbody td[colspan],
-  table.tabel-nilai-rapor tbody td[colspan] {
-    text-align: left !important;
-  }
-}
