@@ -1166,31 +1166,45 @@ Object.assign(RaporPrinter, {
     return pagesHTML;
   }
 });
-// ================= PENGATURAN PERATAAN KOLOM NO, MATA PELAJARAN, DAN NILAI RAPOR =================
+// ================= PENGATURAN PERATAAN KOLOM TABEL MAPEL & EKSTRAKURIKULER RAPOR =================
 (function initPerataanKolomRapor() {
   function terapkanPerataanRapor(doc) {
     if (!doc) return;
     doc.querySelectorAll('table').forEach(tbl => {
       const teksTabel = tbl.textContent || '';
-      if (!/Kelompok\s+Mata\s+Pelajaran\s+(Umum|Kejuruan)/i.test(teksTabel)) return;
 
-      tbl.querySelectorAll('tbody tr, tr').forEach(tr => {
-        const cells = tr.querySelectorAll('td');
-        // Baris mata pelajaran reguler: [0]=No, [1]=Mata Pelajaran, [2]=Nilai Akhir, [3]=Capaian Kompetensi
-        if (cells.length >= 4 && !cells[1].hasAttribute('colspan')) {
-          // 1. Nomor Urut: rata tengah vertikal & rata tengah horizontal
-          cells[0].style.setProperty('text-align', 'center', 'important');
-          cells[0].style.setProperty('vertical-align', 'middle', 'important');
+      // 1. Tabel Kelompok Mata Pelajaran Umum / Kejuruan
+      if (/Kelompok\s+Mata\s+Pelajaran\s+(Umum|Kejuruan)/i.test(teksTabel)) {
+        tbl.querySelectorAll('tbody tr, tr').forEach(tr => {
+          const cells = tr.querySelectorAll('td');
+          // [0]=No, [1]=Mata Pelajaran, [2]=Nilai Akhir, [3]=Capaian Kompetensi
+          if (cells.length >= 4 && !cells[1].hasAttribute('colspan')) {
+            cells[0].style.setProperty('text-align', 'center', 'important');
+            cells[0].style.setProperty('vertical-align', 'middle', 'important');
 
-          // 2. Nama Mata Pelajaran: rata tengah vertikal & rata kiri
-          cells[1].style.setProperty('text-align', 'left', 'important');
-          cells[1].style.setProperty('vertical-align', 'middle', 'important');
+            cells[1].style.setProperty('text-align', 'left', 'important');
+            cells[1].style.setProperty('vertical-align', 'middle', 'important');
 
-          // 3. Nilai Akhir: rata tengah vertikal & rata tengah horizontal
-          cells[2].style.setProperty('text-align', 'center', 'important');
-          cells[2].style.setProperty('vertical-align', 'middle', 'important');
-        }
-      });
+            cells[2].style.setProperty('text-align', 'center', 'important');
+            cells[2].style.setProperty('vertical-align', 'middle', 'important');
+          }
+        });
+      }
+
+      // 2. Tabel C. Ekstrakurikuler (Header berisi "Kegiatan Ekstrakurikuler")
+      if (/Kegiatan\s+Ekstrakurikuler/i.test(teksTabel)) {
+        tbl.querySelectorAll('tbody tr, tr').forEach(tr => {
+          const cells = tr.querySelectorAll('td');
+          // [0]=No, [1]=Kegiatan Ekstrakurikuler, [2]=Keterangan/Deskripsi
+          if (cells.length >= 2 && !cells[1].hasAttribute('colspan')) {
+            cells[0].style.setProperty('text-align', 'center', 'important');
+            cells[0].style.setProperty('vertical-align', 'middle', 'important');
+
+            cells[1].style.setProperty('text-align', 'left', 'important');
+            cells[1].style.setProperty('vertical-align', 'middle', 'important');
+          }
+        });
+      }
     });
   }
 
