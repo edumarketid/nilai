@@ -1,4 +1,4 @@
-// print_rapor.js - Modul Layout Cetak Rapor F4 (2 Hal), Pelengkap F4 (3 Hal) & Piagam Juara A4 Landscape
+// print_rapor.js - Modul Layout Cetak Rapor F4 (Fleksibel Anti-Terpotong), Pelengkap F4 (3 Hal) & Piagam Juara A4 Landscape
 const RaporPrinter = {
   ensurePrintFixStyle() {
     if (document.getElementById('raporPrintFixStyle')) return;
@@ -28,6 +28,13 @@ const RaporPrinter = {
         padding-top: 1px !important;
         padding-bottom: 1px !important;
         line-height: 1.25 !important;
+      }
+      .f4-page-2 .rapor-table th,
+      .f4-page-2 .rapor-table td {
+        padding-top: 3px !important;
+        padding-bottom: 3px !important;
+        line-height: 1.25 !important;
+        font-size: 9.5pt !important;
       }
       .pelengkap-border-frame {
         border: 3px double #1e3a8a;
@@ -237,9 +244,7 @@ const RaporPrinter = {
     }
   },
 
-  // Menggambar ornamen sudut biru-emas + kapsul tulisan "Juara X" ke Canvas HD agar presisi di tengah saat diunduh
   renderOrnamenSudutCanvas(rootEl = document) {
-    // 1. Ornamen Sudut Kanan Atas
     const topCanvases = rootEl.querySelectorAll('.piagam-corner-top-canvas');
     topCanvases.forEach(cvs => {
       cvs.width = 840;
@@ -293,7 +298,6 @@ const RaporPrinter = {
       ctx.restore();
     });
 
-    // 2. Ornamen Sudut Kiri Bawah
     const botCanvases = rootEl.querySelectorAll('.piagam-corner-bot-canvas');
     botCanvases.forEach(cvs => {
       cvs.width = 840;
@@ -346,7 +350,6 @@ const RaporPrinter = {
       ctx.restore();
     });
 
-    // 3. Kapsul Emas + Teks "Juara X" (Presisi Center Vertikal & Horizontal di Canvas HD)
     const pillCanvases = rootEl.querySelectorAll('.piagam-rank-pill-canvas');
     pillCanvases.forEach(cvs => {
       const label = cvs.getAttribute('data-label') || 'Juara 1';
@@ -372,7 +375,6 @@ const RaporPrinter = {
         ctx.closePath();
       };
 
-      // Isi putih kapsul + garis luar emas
       drawRoundRect(4, 4, W - 8, H - 8, (H - 8) / 2);
       ctx.fillStyle = '#ffffff';
       ctx.fill();
@@ -380,22 +382,18 @@ const RaporPrinter = {
       ctx.strokeStyle = '#c9972c';
       ctx.stroke();
 
-      // Garis dalam emas tipis
       drawRoundRect(16, 16, W - 32, H - 32, (H - 32) / 2);
       ctx.lineWidth = 2.2;
       ctx.strokeStyle = '#dfc06c';
       ctx.stroke();
 
-      // Teks "Juara X" tepat di tengah vertikal (baseline middle)
       ctx.font = '700 76px Georgia, "Times New Roman", serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
-      // Bayangan tipis gelap di bawah huruf emas
       ctx.fillStyle = '#785707';
       ctx.fillText(label, W / 2 + 2, H / 2 + 4);
 
-      // Warna utama emas
       ctx.fillStyle = '#b88b1e';
       ctx.fillText(label, W / 2, H / 2 + 2);
     });
@@ -427,6 +425,13 @@ const RaporPrinter = {
       minimumFractionDigits: desimal,
       maximumFractionDigits: desimal
     });
+  },
+
+  escapeHTML(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
   },
 
   parseKelasDanJurusanLengkap(kelasRaw) {
@@ -494,6 +499,43 @@ const RaporPrinter = {
     `;
   },
 
+  // Membagi baris nilai ke 1 atau 2 lembar F4 secara otomatis berdasarkan panjang teks capaian kompetensi
+  bagiHalamanTabelNilai(itemRows) {
+    // Estimasi tinggi maksimal konten tabel nilai dalam 1 halaman F4 (sekitar 54 baris teks normal)
+    const MAX_LINES_PER_PAGE = 50;
+    const pages = [[]];
+    let currentLines = 0;
+
+    itemRows.forEach(item => {
+      if (item.type === 'group') {
+        // Jika baris judul kelompok berada di paling bawah halaman, pindahkan ke halaman berikutnya
+        if (currentLines > MAX_LINES_PER_PAGE - 5 && pages[pages.length - 1].length > 0) {
+          pages.push([]);
+          currentLines = 0;
+        }
+        pages[pages.length - 1].push(item);
+        currentLines += 1.6;
+        return;
+      }
+
+      const teksCapaian = String(item.capaian || '-');
+      // Lebar kolom capaian kompetensi ~58 karakter per baris pada font 9.5pt
+      const barisCapaian = Math.max(1, Math.ceil(teksCapaian.length / 58));
+      const barisMapel = Math.max(1, Math.ceil(String(item.namaMapel || '').length / 28));
+      const estimasiBaris = Math.max(barisCapaian, barisMapel) + 0.65;
+
+      if (currentLines + estimasiBaris > MAX_LINES_PER_PAGE && pages[pages.length - 1].length > 0) {
+        pages.push([]);
+        currentLines = 0;
+      }
+
+      pages[pages.length - 1].push(item);
+      currentLines += estimasiBaris;
+    });
+
+    return pages;
+  },
+
   buildRaporDuaHalamanHTML(siswa, ctx) {
     this.setPageOrientationMode('F4');
 
@@ -506,83 +548,116 @@ const RaporPrinter = {
     const kejuruanList = mapelSusunan.filter(m => m.kelompok === 'B');
 
     let nomorUrut = 1;
-    const renderRowsMapel = (list) => list.map(m => {
+    const semuaItemTabel = [];
+
+    semuaItemTabel.push({ type: 'group', label: 'A. Kelompok Mata Pelajaran Umum' });
+    umumList.forEach(m => {
       const nObj = getNilaiFn(tahun, semester, kelas, nisn, m.kode_mapel, m.nama_mapel_cetak);
-      const nilaiAkhir = nObj?.nilai_akhir_bulat ? nObj.nilai_akhir_bulat : '-';
-      const capaian = nObj?.capaian_kompetensi || '-';
+      semuaItemTabel.push({
+        type: 'mapel',
+        no: nomorUrut++,
+        namaMapel: m.nama_mapel_cetak,
+        nilaiAkhir: nObj?.nilai_akhir_bulat ? nObj.nilai_akhir_bulat : '-',
+        capaian: nObj?.capaian_kompetensi || '-'
+      });
+    });
+
+    semuaItemTabel.push({ type: 'group', label: 'B. Kelompok Mata Pelajaran Kejuruan' });
+    kejuruanList.forEach(m => {
+      const nObj = getNilaiFn(tahun, semester, kelas, nisn, m.kode_mapel, m.nama_mapel_cetak);
+      semuaItemTabel.push({
+        type: 'mapel',
+        no: nomorUrut++,
+        namaMapel: m.nama_mapel_cetak,
+        nilaiAkhir: nObj?.nilai_akhir_bulat ? nObj.nilai_akhir_bulat : '-',
+        capaian: nObj?.capaian_kompetensi || '-'
+      });
+    });
+
+    const pecahanHalamanNilai = this.bagiHalamanTabelNilai(semuaItemTabel);
+
+    const akademikPagesHTML = pecahanHalamanNilai.map((items, idxHal) => {
+      const noHalaman = idxHal + 1;
+      const rowsHTML = items.map(it => {
+        if (it.type === 'group') {
+          return `<tr class="rapor-group-row"><td colspan="4" style="text-align:left; font-weight:bold;">${it.label}</td></tr>`;
+        }
+        return `
+          <tr>
+            <td style="text-align:center; vertical-align:middle; width:32px;">${it.no}</td>
+            <td style="text-align:left; vertical-align:middle; width:210px;">${it.namaMapel}</td>
+            <td style="text-align:center; vertical-align:middle; width:65px; font-weight:bold;">${it.nilaiAkhir}</td>
+            <td style="text-align:left; vertical-align:top;">${it.capaian}</td>
+          </tr>
+        `;
+      }).join('');
+
       return `
-        <tr>
-          <td style="text-align:center; width: 32px;">${nomorUrut++}</td>
-          <td style="width: 210px;">${m.nama_mapel_cetak}</td>
-          <td style="text-align:center; width: 65px; font-weight:bold;">${nilaiAkhir}</td>
-          <td>${capaian}</td>
-        </tr>
+        <div class="f4-page f4-page-1 ${idxHal > 0 ? 'f4-page-break' : ''}">
+          <div>
+            ${this.buildIdentitasHeaderHTML(siswa, kelas, semester, tahun, alamatSekolah)}
+            <div style="font-weight:bold; margin-top:5px; margin-bottom:2px;">
+              A. Nilai Akademik ${idxHal > 0 ? '<span style="font-weight:normal; font-size:9pt;">(Lanjutan)</span>' : ''}
+            </div>
+            <table class="rapor-table">
+              <thead>
+                <tr>
+                  <th style="width:32px; text-align:center;">No</th>
+                  <th style="width:210px; text-align:center;">Mata Pelajaran</th>
+                  <th style="width:65px; text-align:center;">Nilai Akhir</th>
+                  <th style="text-align:center;">Capaian Kompetensi</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rowsHTML}
+              </tbody>
+            </table>
+          </div>
+          <div class="page-footer">
+            <span>${namaUpper} &nbsp;|&nbsp; ${kelas}</span>
+            <span>Halaman ${noHalaman}</span>
+          </div>
+        </div>
       `;
     }).join('');
+
+    const nomorHalamanTerakhir = pecahanHalamanNilai.length + 1;
 
     const pklRows = (pelengkap?.data_pkl?.length ? pelengkap.data_pkl : [{ mitra: '-', lokasi: '-', lamanya: '-', keterangan: '-' }])
       .map((p, i) => `
         <tr>
-          <td style="text-align:center; width:35px;">${i + 1}.</td>
-          <td>${p.mitra || '-'}</td>
-          <td>${p.lokasi || '-'}</td>
-          <td>${p.lamanya || '-'}</td>
-          <td>${p.keterangan || '-'}</td>
+          <td style="text-align:center; vertical-align:middle; width:35px;">${i + 1}.</td>
+          <td style="vertical-align:middle;">${p.mitra || '-'}</td>
+          <td style="vertical-align:middle;">${p.lokasi || '-'}</td>
+          <td style="vertical-align:middle;">${p.lamanya || '-'}</td>
+          <td style="vertical-align:middle;">${p.keterangan || '-'}</td>
         </tr>
       `).join('');
 
     const ekskulRows = (pelengkap?.data_ekskul?.length ? pelengkap.data_ekskul : [{ kegiatan: '-', keterangan: '-' }])
       .map((e, i) => `
         <tr>
-          <td style="text-align:center; width:35px;">${i + 1}.</td>
-          <td>${e.kegiatan || '-'}</td>
-          <td>${e.keterangan || '-'}</td>
+          <td style="text-align:center; vertical-align:middle; width:35px;">${i + 1}.</td>
+          <td style="text-align:left; vertical-align:middle;">${e.kegiatan || '-'}</td>
+          <td style="text-align:left; vertical-align:top;">${e.keterangan || '-'}</td>
         </tr>
       `).join('');
 
+    const catatanWaliTeks = (pelengkap?.catatan_wali || '').trim();
     const namaWalas = walasObj?.nama_wali_kelas || '........................................';
     const nipWalas = walasObj?.nip_wali_kelas || '-';
     const tglCetak = pelengkap?.tanggal_cetak || tglCetakDefault;
 
-    const page1 = `
-      <div class="f4-page f4-page-1">
-        <div>
-          ${this.buildIdentitasHeaderHTML(siswa, kelas, semester, tahun, alamatSekolah)}
-          <div style="font-weight:bold; margin-top:5px; margin-bottom:2px;">A. Nilai Akademik</div>
-          <table class="rapor-table">
-            <thead>
-              <tr>
-                <th style="width:32px;">No</th>
-                <th style="width:210px;">Mata Pelajaran</th>
-                <th style="width:65px;">Nilai Akhir</th>
-                <th>Capaian Kompetensi</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr class="rapor-group-row"><td colspan="4">A. Kelompok Mata Pelajaran Umum</td></tr>
-              ${renderRowsMapel(umumList)}
-              <tr class="rapor-group-row"><td colspan="4">B. Kelompok Mata Pelajaran Kejuruan</td></tr>
-              ${renderRowsMapel(kejuruanList)}
-            </tbody>
-          </table>
-        </div>
-        <div class="page-footer">
-          <span>${namaUpper} &nbsp;|&nbsp; ${kelas}</span>
-          <span>Halaman 1</span>
-        </div>
-      </div>
-    `;
-
-    const page2 = `
+    const pagePenutup = `
       <div class="f4-page f4-page-2">
         <div>
           ${this.buildIdentitasHeaderHTML(siswa, kelas, semester, tahun, alamatSekolah)}
 
-          <div style="font-weight:bold; margin-top:8px;">B. Praktik Kerja Lapangan</div>
+          <div style="font-weight:bold; margin-top:6px; margin-bottom:2px;">B. Praktik Kerja Lapangan</div>
           <table class="rapor-table">
             <thead>
               <tr>
-                <th style="width:35px;">No</th>
+                <th style="width:35px; text-align:center;">No</th>
                 <th>Mitra DU/DI</th>
                 <th>Lokasi</th>
                 <th>Lamanya</th>
@@ -592,47 +667,65 @@ const RaporPrinter = {
             <tbody>${pklRows}</tbody>
           </table>
 
-          <div style="font-weight:bold; margin-top:10px;">C. Ekstrakurikuler</div>
+          <div style="font-weight:bold; margin-top:7px; margin-bottom:2px;">C. Ekstrakurikuler</div>
           <table class="rapor-table">
             <thead>
               <tr>
-                <th style="width:35px;">No</th>
-                <th style="width:45%;">Kegiatan Ekstrakurikuler</th>
-                <th>Keterangan</th>
+                <th style="width:35px; text-align:center;">No</th>
+                <th style="width:42%; text-align:center;">Kegiatan Ekstrakurikuler</th>
+                <th style="text-align:center;">Keterangan</th>
               </tr>
             </thead>
             <tbody>${ekskulRows}</tbody>
           </table>
 
-          <div style="font-weight:bold; margin-top:10px;">D. Ketidakhadiran</div>
+          <div style="font-weight:bold; margin-top:7px; margin-bottom:2px;">D. Ketidakhadiran</div>
           <table class="rapor-table" style="width: 48%;">
             <tr><td style="width: 55%;">Sakit</td><td>: ${absAuto.sakit} hari</td></tr>
             <tr><td>Izin</td><td>: ${absAuto.izin} hari</td></tr>
             <tr><td>Tanpa Keterangan</td><td>: ${absAuto.alpa} hari</td></tr>
           </table>
 
-          <table style="width:100%; margin-top:26px; font-size:10.5pt; border-collapse:collapse;">
+          <div style="font-weight:bold; margin-top:7px; margin-bottom:2px;">E. Catatan Wali Kelas</div>
+          <table class="rapor-table" style="width:100%;">
+            <tr>
+              <td style="height:44px; min-height:44px; vertical-align:top; text-align:left; padding:5px 8px; line-height:1.35;">
+                ${catatanWaliTeks ? this.escapeHTML(catatanWaliTeks) : '&nbsp;'}
+              </td>
+            </tr>
+          </table>
+
+          <div style="font-weight:bold; margin-top:7px; margin-bottom:2px;">F. Tanggapan Orang Tua/Wali</div>
+          <table class="rapor-table" style="width:100%;">
+            <tr>
+              <td style="height:42px; min-height:42px; vertical-align:top; text-align:left; padding:5px 8px;">
+                &nbsp;
+              </td>
+            </tr>
+          </table>
+
+          <table style="width:100%; margin-top:14px; font-size:10pt; border-collapse:collapse;">
             <tr>
               <td style="width:38%; vertical-align:top;">
                 Orang Tua/Wali
-                <div style="height:64px;"></div>
+                <div style="height:48px;"></div>
                 ........................................
               </td>
               <td style="width:34%;"></td>
               <td style="width:32%; vertical-align:top;">
                 ${tglCetak}<br>
                 Wali Kelas
-                <div style="height:52px;"></div>
+                <div style="height:40px;"></div>
                 <b><u>${namaWalas}</u></b><br>
                 NIP. ${nipWalas}
               </td>
             </tr>
             <tr>
-              <td colspan="3" style="padding-top:18px;">
+              <td colspan="3" style="padding-top:10px;">
                 <div style="width:45%; margin-left:38%; text-align:left;">
                   Mengetahui,<br>
                   Plt. Kepala Sekolah
-                  <div style="height:54px;"></div>
+                  <div style="height:42px;"></div>
                   <b><u>${kepalaSekolah.nama}</u></b><br>
                   NIP. ${kepalaSekolah.nip}
                 </div>
@@ -642,12 +735,12 @@ const RaporPrinter = {
         </div>
         <div class="page-footer">
           <span>${namaUpper} &nbsp;|&nbsp; ${kelas}</span>
-          <span>Halaman 2</span>
+          <span>Halaman ${nomorHalamanTerakhir}</span>
         </div>
       </div>
     `;
 
-    return page1 + page2;
+    return akademikPagesHTML + pagePenutup;
   },
 
   // ================= 3 HALAMAN DOKUMEN PELENGKAP (SAMPUL, IDENTITAS SEKOLAH, BIODATA) =================
@@ -847,27 +940,21 @@ const RaporPrinter = {
 
     return `
       <div class="piagam-a4-page">
-        <!-- Ornamen Lengkungan Biru-Emas Sudut Kanan Atas (Canvas HD) -->
         <canvas class="piagam-corner-top-canvas"
           style="position:absolute; top:0; right:0; width:112mm; height:69mm; z-index:3; pointer-events:none; display:block;"></canvas>
 
-        <!-- Ornamen Lengkungan Biru-Emas Sudut Kiri Bawah (Canvas HD) -->
         <canvas class="piagam-corner-bot-canvas"
           style="position:absolute; bottom:0; left:0; width:112mm; height:69mm; z-index:3; pointer-events:none; display:block;"></canvas>
 
-        <!-- Bingkai Garis Ganda Emas -->
         <div class="piagam-outer-gold"></div>
         <div class="piagam-inner-gold"></div>
 
-        <!-- Logo Kiri: Provinsi Sulawesi Tenggara (logo-daerah.png) -->
         <img src="logo-daerah.png" onerror="this.style.visibility='hidden'" alt="Logo Daerah"
           style="position:absolute; top:20mm; left:24mm; width:28mm; height:28mm; object-fit:contain; z-index:6;" />
 
-        <!-- Logo Kanan: SMKN 1 Wakatobi (logo-sekolah.png) -->
         <img src="logo-sekolah.png" onerror="this.onerror=null;this.src='icon-nilai.png';" alt="Logo Sekolah"
           style="position:absolute; top:20mm; right:24mm; width:28mm; height:28mm; object-fit:contain; z-index:6;" />
 
-        <!-- Konten Tengah Sertifikat -->
         <div class="piagam-content">
           <div>
             <h1 class="piagam-title-main">SERTIFIKAT</h1>
@@ -881,7 +968,6 @@ const RaporPrinter = {
             <div class="piagam-student-nisn">NISN : ${nisnSiswa}</div>
           </div>
 
-          <!-- Kapsul Emas + Tulisan Juara (Canvas HD 100% Presisi Tengah) -->
           <canvas class="piagam-rank-pill-canvas" data-label="Juara ${peringkatAngka}"
             style="width:86mm; height:13mm; display:block; margin:0 auto;"></canvas>
 
@@ -897,7 +983,6 @@ const RaporPrinter = {
           <div style="width: 100%;">
             <div class="piagam-date">${tanggalTengah}</div>
 
-            <!-- Area Tanda Tangan & Logo Juara Tengah -->
             <div class="piagam-sign-grid">
               <div style="text-align:center;">
                 <div class="piagam-sign-role">Plt. Kepala Sekolah,</div>
@@ -923,13 +1008,12 @@ const RaporPrinter = {
           </div>
         </div>
 
-        <!-- Nomor Surat Pojok Kanan Bawah -->
         <div class="piagam-nomor">Nomor: ${nomorSurat}</div>
       </div>
     `;
   }
 };
-// ================= CETAK LEGER NILAI KOLEKTIF F4 LANDSCAPE BERKOP SEKOLAH =================
+
 // ================= CETAK LEGER NILAI KOLEKTIF F4 LANDSCAPE BERKOP SEKOLAH =================
 Object.assign(RaporPrinter, {
   setLegerF4LandscapeMode() {
@@ -1000,7 +1084,6 @@ Object.assign(RaporPrinter, {
     const kepsekNama = kepalaSekolah?.nama || 'NUDDIN MAJIDO, S.Pd., M.Pd.';
     const kepsekNip = kepalaSekolah?.nip || '197712092005021005';
 
-    // Muat hingga 24 siswa dalam 1 halaman F4 Landscape penuh
     const ROWS_PER_PAGE = 24;
     const chunks = [];
     for (let i = 0; i < rowsData.length; i += ROWS_PER_PAGE) {
@@ -1166,142 +1249,3 @@ Object.assign(RaporPrinter, {
     return pagesHTML;
   }
 });
-// ================= PENGATURAN PERATAAN KOLOM TABEL MAPEL & EKSTRAKURIKULER RAPOR =================
-(function initPerataanKolomRapor() {
-  function terapkanPerataanRapor(doc) {
-    if (!doc) return;
-    doc.querySelectorAll('table').forEach(tbl => {
-      const teksTabel = tbl.textContent || '';
-
-      // 1. Tabel Kelompok Mata Pelajaran Umum / Kejuruan
-      if (/Kelompok\s+Mata\s+Pelajaran\s+(Umum|Kejuruan)/i.test(teksTabel)) {
-        tbl.querySelectorAll('tbody tr, tr').forEach(tr => {
-          const cells = tr.querySelectorAll('td');
-          // [0]=No, [1]=Mata Pelajaran, [2]=Nilai Akhir, [3]=Capaian Kompetensi
-          if (cells.length >= 4 && !cells[1].hasAttribute('colspan')) {
-            cells[0].style.setProperty('text-align', 'center', 'important');
-            cells[0].style.setProperty('vertical-align', 'middle', 'important');
-
-            cells[1].style.setProperty('text-align', 'left', 'important');
-            cells[1].style.setProperty('vertical-align', 'middle', 'important');
-
-            cells[2].style.setProperty('text-align', 'center', 'important');
-            cells[2].style.setProperty('vertical-align', 'middle', 'important');
-          }
-        });
-      }
-
-      // 2. Tabel C. Ekstrakurikuler (Header berisi "Kegiatan Ekstrakurikuler")
-      if (/Kegiatan\s+Ekstrakurikuler/i.test(teksTabel)) {
-        tbl.querySelectorAll('tbody tr, tr').forEach(tr => {
-          const cells = tr.querySelectorAll('td');
-          // [0]=No, [1]=Kegiatan Ekstrakurikuler, [2]=Keterangan/Deskripsi
-          if (cells.length >= 2 && !cells[1].hasAttribute('colspan')) {
-            cells[0].style.setProperty('text-align', 'center', 'important');
-            cells[0].style.setProperty('vertical-align', 'middle', 'important');
-
-            cells[1].style.setProperty('text-align', 'left', 'important');
-            cells[1].style.setProperty('vertical-align', 'middle', 'important');
-          }
-        });
-      }
-    });
-  }
-
-  // Jalankan pada halaman pratinjau utama
-  const runMain = () => terapkanPerataanRapor(document);
-  if (document.body) {
-    new MutationObserver(runMain).observe(document.body, { childList: true, subtree: true });
-  }
-  window.addEventListener('DOMContentLoaded', runMain);
-  runMain();
-
-  // Jalankan jika mencetak melalui jendela baru (window.open)
-  const _origOpen = window.open;
-  window.open = function (...args) {
-    const win = _origOpen.apply(this, args);
-    if (win) {
-      [50, 150, 400, 800].forEach(delay => {
-        setTimeout(() => {
-          try {
-            if (win.document) terapkanPerataanRapor(win.document);
-          } catch (e) {}
-        }, delay);
-      });
-    }
-    return win;
-  };
-})();
-// ================= SISIPKAN KOTAK E. CATATAN WALI KELAS & F. TANGGAPAN ORANG TUA/WALI =================
-(function initKotakCatatanDanTanggapanRapor() {
-  function sisipkanKotakEF(doc) {
-    if (!doc) return;
-
-    doc.querySelectorAll('table').forEach(tbl => {
-      const txt = tbl.textContent || '';
-      // Cari tabel D. Ketidakhadiran (memuat Sakit, Izin, Tanpa Keterangan)
-      if (!/Sakit/i.test(txt) || !/Izin/i.test(txt) || !/Tanpa\s+Keterangan/i.test(txt)) return;
-
-      const parent = tbl.parentElement;
-      if (!parent || parent.querySelector('.blok-catatan-wali-ortu-rapor')) return;
-
-      // Ambil catatan wali kelas dari atribut data atau variabel global halaman cetak jika tersedia
-      const lembar = tbl.closest('[data-catatan-wali], .rapor-page, .rapor-sheet, body');
-      const catatanTersimpan =
-        (lembar && lembar.dataset && lembar.dataset.catatanWali) ||
-        window.__CATATAN_WALI_AKTIF__ ||
-        '';
-
-      const blokEF = doc.createElement('div');
-      blokEF.className = 'blok-catatan-wali-ortu-rapor';
-      blokEF.style.marginTop = '12px';
-      blokEF.style.marginBottom = '14px';
-      blokEF.innerHTML = `
-        <div style="font-weight:bold;font-size:11pt;margin-bottom:4px;">E. Catatan Wali Kelas</div>
-        <table style="width:100%;border-collapse:collapse;margin-bottom:12px;">
-          <tr>
-            <td style="border:1px solid #000;padding:8px 10px;min-height:54px;height:54px;vertical-align:top;text-align:left;font-size:10.5pt;line-height:1.45;">
-              ${catatanTersimpan ? catatanTersimpan.replace(/</g, '&lt;').replace(/>/g, '&gt;') : '&nbsp;'}
-            </td>
-          </tr>
-        </table>
-
-        <div style="font-weight:bold;font-size:11pt;margin-bottom:4px;">F. Tanggapan Orang Tua/Wali</div>
-        <table style="width:100%;border-collapse:collapse;">
-          <tr>
-            <td style="border:1px solid #000;padding:8px 10px;min-height:54px;height:54px;vertical-align:top;text-align:left;font-size:10.5pt;">
-              &nbsp;
-            </td>
-          </tr>
-        </table>
-      `;
-
-      // Sisipkan persis setelah tabel D. Ketidakhadiran
-      tbl.insertAdjacentElement('afterend', blokEF);
-    });
-  }
-
-  // Pantau di dokumen utama
-  const runMain = () => sisipkanKotakEF(document);
-  if (document.body) {
-    new MutationObserver(runMain).observe(document.body, { childList: true, subtree: true });
-  }
-  window.addEventListener('DOMContentLoaded', runMain);
-  runMain();
-
-  // Pantau jika dicetak lewat window.open
-  const _origOpen = window.open;
-  window.open = function (...args) {
-    const win = _origOpen.apply(this, args);
-    if (win) {
-      [60, 180, 450, 900].forEach(delay => {
-        setTimeout(() => {
-          try {
-            if (win.document) sisipkanKotakEF(win.document);
-          } catch (e) {}
-        }, delay);
-      });
-    }
-    return win;
-  };
-})();
