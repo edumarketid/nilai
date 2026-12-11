@@ -716,6 +716,7 @@ const RaporPrinter = {
           <table style="width:100%; margin-top:14px; font-size:10pt; border-collapse:collapse;">
             <tr>
               <td style="width:38%; vertical-align:top;">
+              <b></b>
                 Orang Tua/Wali
                 <div style="height:70px;"></div>
                 ........................................
