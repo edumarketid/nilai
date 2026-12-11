@@ -500,29 +500,38 @@ const RaporPrinter = {
   },
 
   // Membagi baris nilai ke 1 atau 2 lembar F4 secara otomatis berdasarkan panjang teks capaian kompetensi
+ // Membagi baris nilai ke 1 atau 2 lembar F4 secara otomatis berdasarkan tinggi halaman F4
   bagiHalamanTabelNilai(itemRows) {
-    // Estimasi tinggi maksimal konten tabel nilai dalam 1 halaman F4 (sekitar 54 baris teks normal)
-    const MAX_LINES_PER_PAGE = 50;
+    // Kapasitas optimal kertas F4 (324mm) dengan font 9.5pt sehingga tidak menyisakan ruang kosong terlalu lebar
+    const MAX_LINES_PER_PAGE = 68;
     const pages = [[]];
     let currentLines = 0;
 
-    itemRows.forEach(item => {
+    const hitungBarisItem = (item) => {
+      if (item.type === 'group') return 1.5;
+      const teksCapaian = String(item.capaian || '-');
+      // Lebar kolom capaian kompetensi ~68 karakter per baris pada font 9.5pt
+      const barisCapaian = Math.max(1, Math.ceil(teksCapaian.length / 68));
+      const barisMapel = Math.max(1, Math.ceil(String(item.namaMapel || '').length / 30));
+      return Math.max(barisCapaian, barisMapel) + 0.45;
+    };
+
+    itemRows.forEach((item, idx) => {
+      const estimasiBaris = hitungBarisItem(item);
+
       if (item.type === 'group') {
-        // Jika baris judul kelompok berada di paling bawah halaman, pindahkan ke halaman berikutnya
-        if (currentLines > MAX_LINES_PER_PAGE - 5 && pages[pages.length - 1].length > 0) {
+        // Cek mapel pertama setelah judul kelompok agar judul tidak tertinggal sendirian di dasar halaman
+        const nextItem = itemRows[idx + 1];
+        const barisNext = nextItem && nextItem.type === 'mapel' ? hitungBarisItem(nextItem) : 0;
+
+        if (currentLines + estimasiBaris + barisNext > MAX_LINES_PER_PAGE && pages[pages.length - 1].length > 0) {
           pages.push([]);
           currentLines = 0;
         }
         pages[pages.length - 1].push(item);
-        currentLines += 1.6;
+        currentLines += estimasiBaris;
         return;
       }
-
-      const teksCapaian = String(item.capaian || '-');
-      // Lebar kolom capaian kompetensi ~58 karakter per baris pada font 9.5pt
-      const barisCapaian = Math.max(1, Math.ceil(teksCapaian.length / 58));
-      const barisMapel = Math.max(1, Math.ceil(String(item.namaMapel || '').length / 28));
-      const estimasiBaris = Math.max(barisCapaian, barisMapel) + 0.65;
 
       if (currentLines + estimasiBaris > MAX_LINES_PER_PAGE && pages[pages.length - 1].length > 0) {
         pages.push([]);
