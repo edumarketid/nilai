@@ -717,14 +717,14 @@ const RaporPrinter = {
             <tr>
               <td style="width:38%; vertical-align:top;">
                 Orang Tua/Wali
-                <div style="height:50px;"></div>
+                <div style="height:70px;"></div>
                 ........................................
               </td>
               <td style="width:34%;"></td>
               <td style="width:32%; vertical-align:top;">
                 ${tglCetak}<br>
                 Wali Kelas
-                <div style="height:50px;"></div>
+                <div style="height:70px;"></div>
                 <b><u>${namaWalas}</u></b><br>
                 NIP. ${nipWalas}
               </td>
@@ -734,7 +734,7 @@ const RaporPrinter = {
                 <div style="width:45%; margin-left:38%; text-align:left;">
                   Mengetahui,<br>
                   Plt. Kepala Sekolah
-                  <div style="height:50px;"></div>
+                  <div style="height:70px;"></div>
                   <b><u>${kepalaSekolah.nama}</u></b><br>
                   NIP. ${kepalaSekolah.nip}
                 </div>
