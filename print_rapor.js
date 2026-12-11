@@ -503,7 +503,7 @@ const RaporPrinter = {
  // Membagi baris nilai ke 1 atau 2 lembar F4 secara presisi tanpa menabrak footer maupun menyisakan ruang berlebih
   bagiHalamanTabelNilai(itemRows) {
     // Titik aman untuk kertas F4 (324mm) agar baik deskripsi panjang (XII) maupun pendek (X/XI) tetap di atas garis footer
-    const MAX_LINES_PER_PAGE = 60;
+    const MAX_LINES_PER_PAGE = 65;
     const pages = [[]];
     let currentLines = 0;
 
@@ -513,7 +513,7 @@ const RaporPrinter = {
       // Lebar riil kolom capaian kompetensi pada kertas F4 adalah ~53 karakter per baris
       const barisCapaian = Math.max(1, Math.ceil(teksCapaian.length / 53));
       const barisMapel = Math.max(1, Math.ceil(String(item.namaMapel || '').length / 28));
-      return Math.max(barisCapaian, barisMapel) + 0.55;
+      return Math.max(barisCapaian, barisMapel) + 0.35;
     };
 
     itemRows.forEach((item, idx) => {
