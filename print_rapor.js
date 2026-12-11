@@ -503,7 +503,7 @@ const RaporPrinter = {
  // Membagi baris nilai ke 1 atau 2 lembar F4 secara presisi tanpa menabrak footer maupun menyisakan ruang berlebih
   bagiHalamanTabelNilai(itemRows) {
     // Titik aman untuk kertas F4 (324mm) agar baik deskripsi panjang (XII) maupun pendek (X/XI) tetap di atas garis footer
-    const MAX_LINES_PER_PAGE = 56;
+    const MAX_LINES_PER_PAGE = 60;
     const pages = [[]];
     let currentLines = 0;
 
