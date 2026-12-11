@@ -713,7 +713,7 @@ const RaporPrinter = {
             </tr>
           </table>
 
-          <table style="width:100%; margin-top:14px; font-size:10pt; border-collapse:collapse;">
+         <table style="width:100%; margin-top:14px; font-size:10pt; border-collapse:collapse;">
             <tr>
               <td style="width:38%; vertical-align:top;">
                 <br>
@@ -726,7 +726,7 @@ const RaporPrinter = {
                 ${tglCetak}<br>
                 Wali Kelas
                 <div style="height:70px;"></div>
-                <b style="font-size:${fontNamaWalas}; white-space:nowrap;"><u>${namaWalas}</u></b><br>
+                <b style="font-size:${namaWalas.length > 32 ? '8.5pt' : namaWalas.length > 26 ? '9pt' : '10pt'}; white-space:nowrap;"><u>${namaWalas}</u></b><br>
                 NIP. ${nipWalas}
               </td>
             </tr>
