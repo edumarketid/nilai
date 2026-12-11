@@ -4579,7 +4579,7 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     sembunyikan();
   };
 })();
-// ================= FITUR INPUT & GENERATOR OTOMATIS CATATAN WALI KELAS (PASTI MUNCUL) =================
+// ================= FITUR INPUT & GENERATOR OTOMATIS CATATAN WALI KELAS (TARGET KARTU PKL) =================
 (function initFiturCatatanWaliKelas() {
   const KKM = 75;
   let _cachedClient = null;
@@ -4601,7 +4601,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
       } catch (e) {}
     }
 
-    // Fallback: buat klien dari APP_CONFIG jika variabel klien di app.js berada di dalam closure
     if (window.supabase && typeof window.supabase.createClient === 'function' && typeof APP_CONFIG !== 'undefined') {
       const url = APP_CONFIG.SUPABASE_URL || APP_CONFIG.supabaseUrl;
       const key = APP_CONFIG.SUPABASE_ANON_KEY || APP_CONFIG.SUPABASE_KEY || APP_CONFIG.supabaseKey;
@@ -4662,22 +4661,26 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     return `${nama} telah menunjukkan hasil belajar yang baik dan tuntas di atas KKM 75 pada semester ini. Keaktifan mengikuti pembelajaran teori dan praktik sudah berjalan cukup positif. Tingkatkan ketelitian serta konsistensi latihan pada ${daftarPenguatan} agar capaian kompetensi keahlian semakin optimal.`;
   }
 
-  // Temukan bagian halaman Wali Kelas secara akurat berdasarkan konten khas menu Wali Kelas (PKL / Ekstrakurikuler / Ketidakhadiran)
+  // Cari langsung kontainer halaman yang memuat kartu "1. Praktik Kerja Lapangan (PKL)" atau tombol "+ Baris PKL"
   function cariTargetWaliKelas() {
-    // 1. Cek section yang sedang terlihat dan memuat kata kunci khas menu Wali Kelas
-    const sections = document.querySelectorAll('main > section, section[id^="tab-"], .tab-content, [role="tabpanel"]');
-    for (const sec of sections) {
-      if (sec.id === 'tab-cetak') continue;
-      const txt = sec.textContent || '';
-      if (/Ekstrakurikuler/i.test(txt) && (/Praktik\s+Kerja\s+Lapangan/i.test(txt) || /Ketidakhadiran/i.test(txt) || /Wali\s+Kelas/i.test(txt))) {
-        return sec;
+    // 1. Cari tombol "+ Baris PKL" atau teks "1. Praktik Kerja Lapangan (PKL)"
+    const semuaElemen = document.querySelectorAll('button, h1, h2, h3, h4, div, span');
+    for (const el of semuaElemen) {
+      if (el.children.length > 2) continue;
+      const t = (el.textContent || '').trim();
+      if (t === '+ Baris PKL' || /1\.\s*Praktik\s+Kerja\s+Lapangan\s*\(PKL\)/i.test(t)) {
+        // Naik ke kontainer section/form induk tempat kartu-kartu wali kelas berada
+        const sec = el.closest('section, [id^="tab-"], form, main > div');
+        if (sec) return sec;
+        // Jika tidak ada section, naik 3 tingkat dari kartu PKL
+        const card = el.closest('div[class*="rounded"], div[class*="border"], div[class*="card"]') || el.parentElement?.parentElement;
+        if (card && card.parentElement) return card.parentElement;
       }
     }
     return null;
   }
 
   function deteksiKelasTerpilih(areaWali) {
-    // Cari dropdown kelas di dalam area Wali Kelas terlebih dahulu
     if (areaWali) {
       const selects = areaWali.querySelectorAll('select');
       for (const s of selects) {
@@ -4687,7 +4690,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
         }
       }
     }
-    // Fallback ke dropdown kelas mana pun yang sedang aktif
     const allSelects = document.querySelectorAll('select');
     for (const s of allSelects) {
       if (s.id === 'selectKelasCatatanWali') continue;
@@ -4723,7 +4725,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     const areaWali = cariTargetWaliKelas();
     const { tahunPelajaran, semester } = getTahunDanSemester();
 
-    // Ambil daftar semua kelas dari dapodik_siswa untuk dropdown cadangan di panel ini
     const { data: semuaKelasRows } = await client
       .from('dapodik_siswa')
       .select('rombel_saat_ini, kelas');
@@ -4734,7 +4735,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
       if (k) setKelas.add(k);
     });
     const daftarKelas = Array.from(setKelas).sort();
-
     const kelasAktif = kelasOverride || deteksiKelasTerpilih(areaWali) || daftarKelas[0] || '';
 
     const optionsKelasHTML = daftarKelas.map(k =>
@@ -4749,7 +4749,7 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     kontainer.innerHTML = `<div style="padding:14px;background:#fff;border:1px solid #cbd5e1;border-radius:10px;color:#475569;font-size:13px;">Memuat data siswa dan nilai kelas <b>${kelasAktif}</b>...</div>`;
 
     try {
-      let { data: siswaList } = await client
+      const { data: siswaList } = await client
         .from('dapodik_siswa')
         .select('nisn, nama, rombel_saat_ini, kelas')
         .or(`rombel_saat_ini.eq."${kelasAktif}",kelas.eq."${kelasAktif}"`)
@@ -4810,7 +4810,7 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
         <div style="background:#ffffff;border:1px solid #cbd5e1;border-radius:12px;padding:16px;box-shadow:0 2px 6px rgba(15,23,42,0.06);">
           <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:12px;padding:10px 12px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;">
             <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13.5px;color:#0f172a;">
-              <b>📝 E. Input Catatan Wali Kelas</b>
+              <b>📝 Catatan Wali Kelas (E. Rapor)</b>
               <select id="selectKelasCatatanWali" style="padding:5px 10px;border:1px solid #94a3b8;border-radius:6px;font-size:13px;font-weight:600;background:#fff;">
                 ${optionsKelasHTML}
               </select>
@@ -4837,12 +4837,10 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
         </div>
       `;
 
-      // Ganti kelas langsung dari dropdown panel
       document.getElementById('selectKelasCatatanWali')?.addEventListener('change', (e) => {
         muatDanRenderPanelCatatanWali(e.target.value);
       });
 
-      // Tombol generate otomatis per siswa
       kontainer.querySelectorAll('.btn-auto-catatan-satu').forEach(btn => {
         btn.addEventListener('click', () => {
           const tr = btn.closest('tr');
@@ -4852,7 +4850,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
         });
       });
 
-      // Tombol simpan per siswa
       kontainer.querySelectorAll('.btn-simpan-catatan-satu').forEach(btn => {
         btn.addEventListener('click', async () => {
           const tr = btn.closest('tr');
@@ -4883,7 +4880,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
         });
       });
 
-      // Generate otomatis semua siswa
       document.getElementById('btnGenerateSemuaCatatanWali')?.addEventListener('click', () => {
         kontainer.querySelectorAll('tbody tr[data-nisn]').forEach(tr => {
           const nisn = tr.dataset.nisn;
@@ -4892,7 +4888,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
         });
       });
 
-      // Simpan semua catatan sekaligus ke Supabase
       document.getElementById('btnSimpanSemuaCatatanWali')?.addEventListener('click', async (e) => {
         const btnAll = e.currentTarget;
         const payload = [];
@@ -4948,8 +4943,7 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
   window.muatDanRenderPanelCatatanWali = muatDanRenderPanelCatatanWali;
   window.buatCatatanOtomatisWali = buatCatatanOtomatis;
 
-  // Cek berkala & saat perpindahan menu/tab agar langsung muncul begitu menu Wali Kelas dibuka
-  setInterval(pastikanPanelCatatanTerpasang, 800);
+  setInterval(pastikanPanelCatatanTerpasang, 700);
   window.addEventListener('DOMContentLoaded', pastikanPanelCatatanTerpasang);
   document.addEventListener('click', () => setTimeout(pastikanPanelCatatanTerpasang, 150));
   document.addEventListener('change', (e) => {
