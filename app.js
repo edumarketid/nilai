@@ -4579,11 +4579,11 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     sembunyikan();
   };
 })();
-// ================= FITUR INPUT & GENERATOR OTOMATIS CATATAN WALI KELAS (TERKUNCI PADA KELAS BINAAN) =================
+// ================= FITUR INPUT & GENERATOR OTOMATIS CATATAN WALI KELAS (ANTI SISWA KELAS LAIN) =================
 (function initFiturCatatanWaliKelas() {
   const KKM = 75;
   let _cachedClient = null;
-  let _kelasTerakhirDimuat = '';
+  let _kunciTerakhirDimuat = '';
 
   function getSupabaseClient() {
     if (_cachedClient) return _cachedClient;
@@ -4677,11 +4677,8 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     return null;
   }
 
-  // Ambil khusus dropdown "Kelas Binaan" di halaman Wali Kelas
   function getSelectKelasBinaan(areaWali) {
     const ruang = areaWali || document;
-
-    // 1. Cari berdasarkan label "Kelas Binaan"
     const labels = ruang.querySelectorAll('label, div, span');
     for (const lbl of labels) {
       if (lbl.children.length > 1) continue;
@@ -4691,14 +4688,63 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
         if (sel) return sel;
       }
     }
-
-    // 2. Fallback ke dropdown kelas di dalam area Wali Kelas (yang bukan dropdown Pilih Peserta Didik)
     for (const s of ruang.querySelectorAll('select')) {
       if (s.value && /^(X|XI|XII|10|11|12)\b/i.test(s.value.trim())) {
         return s;
       }
     }
     return null;
+  }
+
+  // Ambil daftar resmi siswa kelas binaan langsung dari dropdown "Pilih Peserta Didik" di bagian atas
+  function getDaftarResmiSiswaDariDropdown(areaWali) {
+    const ruang = areaWali || document;
+    let selSiswa = null;
+
+    const labels = ruang.querySelectorAll('label, div, span');
+    for (const lbl of labels) {
+      if (lbl.children.length > 1) continue;
+      if (/^Pilih\s+Peserta\s+Didik$/i.test((lbl.textContent || '').trim())) {
+        const grup = lbl.parentElement;
+        selSiswa = grup?.querySelector('select') || grup?.parentElement?.querySelector('select');
+        if (selSiswa) break;
+      }
+    }
+
+    if (!selSiswa) {
+      for (const s of ruang.querySelectorAll('select')) {
+        const optPertama = s.options?.[0]?.textContent || '';
+        if (/\(\d{6,}\)/.test(optPertama)) {
+          selSiswa = s;
+          break;
+        }
+      }
+    }
+
+    if (!selSiswa) return [];
+
+    const hasil = [];
+    Array.from(selSiswa.options || []).forEach(opt => {
+      const val = String(opt.value || '').trim();
+      const teks = String(opt.textContent || '').trim();
+      if (!val || /pilih/i.test(teks)) return;
+
+      // Pola teks: "Fadilah (3093170442)" atau value adalah nisn
+      const m = teks.match(/^(.+?)\s*\((\d+)\)\s*$/);
+      if (m) {
+        hasil.push({
+          nisn: m[2].trim(),
+          nama: m[1].trim()
+        });
+      } else {
+        hasil.push({
+          nisn: val,
+          nama: teks.replace(/\(\d+\)/g, '').trim() || 'Peserta Didik'
+        });
+      }
+    });
+
+    return hasil;
   }
 
   function getTahunDanSemester() {
@@ -4733,11 +4779,14 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
       return;
     }
 
-    const kunciSaatIni = `${kelasAktif}|${tahunPelajaran}|${semester}`;
-    if (!forceRefresh && _kelasTerakhirDimuat === kunciSaatIni && kontainer.querySelector('tbody')) {
+    // Ambil daftar resmi siswa dari dropdown "Pilih Peserta Didik" agar tidak ada siswa kelas lain yang terselip
+    const daftarResmiDOM = getDaftarResmiSiswaDariDropdown(areaWali);
+    const kunciSaatIni = `${kelasAktif}|${tahunPelajaran}|${semester}|${daftarResmiDOM.length}`;
+
+    if (!forceRefresh && _kunciTerakhirDimuat === kunciSaatIni && kontainer.querySelector('tbody')) {
       return;
     }
-    _kelasTerakhirDimuat = kunciSaatIni;
+    _kunciTerakhirDimuat = kunciSaatIni;
 
     kontainer.innerHTML = `<div style="padding:14px;background:#fff;border:1px solid #cbd5e1;border-radius:10px;color:#475569;font-size:13px;">Memuat data siswa dan nilai Kelas Binaan <b>${kelasAktif}</b>...</div>`;
 
@@ -4759,25 +4808,53 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
 
       if (errNilai) throw errNilai;
 
-      const mapSiswa = {};
+      // Kelompokkan nilai per NISN
       const mapNilai = {};
-
+      const mapNamaDariNilai = {};
       (nilaiList || []).forEach(n => {
         const nisn = String(n.nisn || '').trim();
         if (!nisn) return;
-        if (!mapSiswa[nisn]) {
-          mapSiswa[nisn] = {
-            nisn: nisn,
-            nama: String(n.nama_siswa || '').trim() || 'Peserta Didik'
-          };
-        } else if (n.nama_siswa && mapSiswa[nisn].nama === 'Peserta Didik') {
-          mapSiswa[nisn].nama = String(n.nama_siswa).trim();
-        }
         if (!mapNilai[nisn]) mapNilai[nisn] = [];
         mapNilai[nisn].push(n);
+        if (n.nama_siswa) mapNamaDariNilai[nisn] = String(n.nama_siswa).trim();
       });
 
-      const siswaArr = Object.values(mapSiswa).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
+      // Tentukan daftar siswa final:
+      // Prioritas 1: Daftar resmi dari dropdown "Pilih Peserta Didik" pada Kelas Binaan
+      // Prioritas 2 (jika dropdown belum terisi): Siswa di master tabel "siswa" pada kelasAktif
+      let siswaArr = [];
+      if (daftarResmiDOM.length > 0) {
+        siswaArr = daftarResmiDOM.map(s => ({
+          nisn: s.nisn,
+          nama: s.nama || mapNamaDariNilai[s.nisn] || 'Peserta Didik'
+        }));
+      } else {
+        const { data: masterSiswa } = await client
+          .from('siswa')
+          .select('nisn, nama, kelas')
+          .eq('kelas', kelasAktif);
+
+        if (masterSiswa && masterSiswa.length > 0) {
+          siswaArr = masterSiswa.map(s => ({
+            nisn: String(s.nisn || '').trim(),
+            nama: String(s.nama || '').trim()
+          }));
+        } else {
+          Object.keys(mapNilai).forEach(nisn => {
+            siswaArr.push({
+              nisn: nisn,
+              nama: mapNamaDariNilai[nisn] || 'Peserta Didik'
+            });
+          });
+        }
+      }
+
+      // Hilangkan duplikat NISN jika ada & urutkan berdasarkan nama A-Z
+      const unikMap = new Map();
+      siswaArr.forEach(s => {
+        if (s.nisn && !unikMap.has(s.nisn)) unikMap.set(s.nisn, s);
+      });
+      siswaArr = Array.from(unikMap.values()).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
 
       const mapPelengkap = {};
       (pelengkapList || []).forEach(p => {
@@ -4823,7 +4900,7 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
           <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:12px;padding:10px 12px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;">
             <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13.5px;color:#0f172a;">
               <b>📝 Catatan Wali Kelas (E. Rapor)</b>
-              <span style="background:#dbeafe;color:#1e40af;padding:3px 10px;border-radius:6px;font-weight:700;font-size:12.5px;">Kelas Binaan: ${kelasAktif}</span>
+              <span style="background:#dbeafe;color:#1e40af;padding:3px 10px;border-radius:6px;font-weight:700;font-size:12.5px;">Kelas Binaan: ${kelasAktif} (${siswaArr.length} Siswa)</span>
               <span style="font-size:12px;color:#475569;">(${tahunPelajaran} • ${semester})</span>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -4841,7 +4918,7 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
                   <th style="padding:8px;border:1px solid #cbd5e1;width:145px;">Aksi</th>
                 </tr>
               </thead>
-              <tbody>${rowsHtml || '<tr><td colspan="4" style="padding:12px;text-align:center;color:#64748b;">Tidak ada siswa di kelas binaan ini pada tabel rapor_nilai.</td></tr>'}</tbody>
+              <tbody>${rowsHtml || '<tr><td colspan="4" style="padding:12px;text-align:center;color:#64748b;">Tidak ada siswa di kelas binaan ini.</td></tr>'}</tbody>
             </table>
           </div>
         </div>
@@ -4954,8 +5031,8 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
   window.addEventListener('DOMContentLoaded', pastikanPanelCatatanTerpasang);
   document.addEventListener('change', (e) => {
     if (e.target && e.target.tagName === 'SELECT') {
-      _kelasTerakhirDimuat = '';
-      setTimeout(() => muatDanRenderPanelCatatanWali(true), 100);
+      _kunciTerakhirDimuat = '';
+      setTimeout(() => muatDanRenderPanelCatatanWali(true), 150);
     }
   });
 })();
