@@ -698,7 +698,7 @@ const RaporPrinter = {
           <div style="font-weight:bold; margin-top:7px; margin-bottom:2px;">E. Catatan Wali Kelas</div>
           <table class="rapor-table" style="width:100%;">
             <tr>
-              <td style="height:44px; min-height:44px; vertical-align:top; text-align:left; padding:5px 8px; line-height:1.35;">
+              <td style="height:64px; min-height:64px; vertical-align:top; text-align:left; padding:5px 8px; line-height:1.35;">
                 ${catatanWaliTeks ? this.escapeHTML(catatanWaliTeks) : '&nbsp;'}
               </td>
             </tr>
@@ -707,7 +707,7 @@ const RaporPrinter = {
           <div style="font-weight:bold; margin-top:7px; margin-bottom:2px;">F. Tanggapan Orang Tua/Wali</div>
           <table class="rapor-table" style="width:100%;">
             <tr>
-              <td style="height:42px; min-height:42px; vertical-align:top; text-align:left; padding:5px 8px;">
+              <td style="height:62px; min-height:62px; vertical-align:top; text-align:left; padding:5px 8px;">
                 &nbsp;
               </td>
             </tr>
