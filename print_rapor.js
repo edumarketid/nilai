@@ -1305,3 +1305,102 @@ Object.assign(RaporPrinter, {
     return win;
   };
 })();
+// ================= ATUR HALAMAN CETAK RAPOR F4 FLEKSIBEL (ANTI TERPOTONG) =================
+(function initCetakRaporFleksibelF4() {
+  const CSS_FLEKSIBEL_F4 = `
+    <style id="cssCetakRaporFleksibelF4">
+      @page {
+        size: 215mm 330mm;
+        margin: 12mm 14mm 14mm 14mm;
+      }
+
+      /* 1. Lepaskan kunci tinggi tetap (330mm) & overflow hidden agar konten panjang tidak terpotong */
+      .rapor-page,
+      .rapor-sheet,
+      .sheet-f4,
+      .page-f4,
+      .print-page,
+      [class*="rapor-page"],
+      [class*="sheet"] {
+        height: auto !important;
+        max-height: none !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+        page-break-inside: auto !important;
+        break-inside: auto !important;
+      }
+
+      /* 2. Paksa bagian Halaman 2 (Ekskul, Ketidakhadiran, Catatan, Tanda Tangan) selalu mulai di halaman baru setelah Tabel Nilai selesai */
+      .rapor-page + .rapor-page,
+      .rapor-sheet + .rapor-sheet,
+      .sheet-f4 + .sheet-f4,
+      .page-f4 + .page-f4,
+      .print-page + .print-page,
+      .page-break,
+      .hal-2-rapor {
+        page-break-before: always !important;
+        break-before: page !important;
+      }
+
+      /* 3. Jaga agar tiap baris tabel (1 mata pelajaran) tidak terbelah di tengah kalimat saat pindah halaman */
+      table {
+        page-break-inside: auto !important;
+        break-inside: auto !important;
+      }
+      thead {
+        display: table-header-group !important;
+      }
+      tr {
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+      }
+
+      /* 4. Jaga blok Catatan Wali Kelas, Tanggapan Orang Tua, & Tanda Tangan tidak terpecah canggung */
+      .blok-catatan-wali-ortu-rapor,
+      .ttd-rapor,
+      .signature-block {
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+      }
+    </style>
+  `;
+
+  function pasangStyleFleksibel(doc) {
+    if (!doc || !doc.head) return;
+    if (!doc.getElementById('cssCetakRaporFleksibelF4')) {
+      doc.head.insertAdjacentHTML('beforeend', CSS_FLEKSIBEL_F4);
+    }
+
+    // Hapus inline height/maxHeight/overflow:hidden jika diset langsung pada elemen pembungkus lembar
+    doc.querySelectorAll('[style*="330mm"], [style*="overflow: hidden"], [style*="overflow:hidden"]').forEach(el => {
+      if (el.tagName === 'BODY' || el.tagName === 'HTML') return;
+      el.style.setProperty('height', 'auto', 'important');
+      el.style.setProperty('max-height', 'none', 'important');
+      el.style.setProperty('overflow', 'visible', 'important');
+    });
+  }
+
+  // Terapkan pada dokumen pratinjau utama
+  const runMain = () => pasangStyleFleksibel(document);
+  if (document.body) {
+    new MutationObserver(runMain).observe(document.body, { childList: true, subtree: true });
+  }
+  window.addEventListener('DOMContentLoaded', runMain);
+  runMain();
+
+  // Terapkan pada jendela cetak PDF (window.open)
+  const _origOpen = window.open;
+  window.open = function (...args) {
+    const win = _origOpen.apply(this, args);
+    if (win) {
+      [50, 150, 400, 800].forEach(delay => {
+        setTimeout(() => {
+          try {
+            if (win.document) pasangStyleFleksibel(win.document);
+          } catch (e) {}
+        }, delay);
+      });
+    }
+    return win;
+  };
+})();
