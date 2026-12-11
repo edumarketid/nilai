@@ -4579,7 +4579,7 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     sembunyikan();
   };
 })();
-// ================= FITUR INPUT & GENERATOR OTOMATIS CATATAN WALI KELAS (TARGET KARTU PKL) =================
+// ================= FITUR INPUT & GENERATOR OTOMATIS CATATAN WALI KELAS =================
 (function initFiturCatatanWaliKelas() {
   const KKM = 75;
   let _cachedClient = null;
@@ -4661,18 +4661,14 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     return `${nama} telah menunjukkan hasil belajar yang baik dan tuntas di atas KKM 75 pada semester ini. Keaktifan mengikuti pembelajaran teori dan praktik sudah berjalan cukup positif. Tingkatkan ketelitian serta konsistensi latihan pada ${daftarPenguatan} agar capaian kompetensi keahlian semakin optimal.`;
   }
 
-  // Cari langsung kontainer halaman yang memuat kartu "1. Praktik Kerja Lapangan (PKL)" atau tombol "+ Baris PKL"
   function cariTargetWaliKelas() {
-    // 1. Cari tombol "+ Baris PKL" atau teks "1. Praktik Kerja Lapangan (PKL)"
     const semuaElemen = document.querySelectorAll('button, h1, h2, h3, h4, div, span');
     for (const el of semuaElemen) {
       if (el.children.length > 2) continue;
       const t = (el.textContent || '').trim();
       if (t === '+ Baris PKL' || /1\.\s*Praktik\s+Kerja\s+Lapangan\s*\(PKL\)/i.test(t)) {
-        // Naik ke kontainer section/form induk tempat kartu-kartu wali kelas berada
         const sec = el.closest('section, [id^="tab-"], form, main > div');
         if (sec) return sec;
-        // Jika tidak ada section, naik 3 tingkat dari kartu PKL
         const card = el.closest('div[class*="rounded"], div[class*="border"], div[class*="card"]') || el.parentElement?.parentElement;
         if (card && card.parentElement) return card.parentElement;
       }
@@ -4680,18 +4676,30 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     return null;
   }
 
-  function deteksiKelasTerpilih(areaWali) {
-    if (areaWali) {
-      const selects = areaWali.querySelectorAll('select');
-      for (const s of selects) {
-        if (s.id === 'selectKelasCatatanWali') continue;
-        if (s.value && /^(X|XI|XII|10|11|12)\b/i.test(s.value.trim())) {
-          return s.value.trim();
+  function ambilOpsiKelasDariDOM(areaWali) {
+    const hasil = [];
+    const ruang = areaWali || document;
+    ruang.querySelectorAll('select').forEach(sel => {
+      if (sel.id === 'selectKelasCatatanWali') return;
+      Array.from(sel.options || []).forEach(opt => {
+        const val = (opt.value || '').trim();
+        if (val && /^(X|XI|XII|10|11|12)\b/i.test(val) && !hasil.includes(val)) {
+          hasil.push(val);
         }
+      });
+    });
+    return hasil;
+  }
+
+  function deteksiKelasTerpilih(areaWali) {
+    const ruang = areaWali || document;
+    for (const s of ruang.querySelectorAll('select')) {
+      if (s.id === 'selectKelasCatatanWali') continue;
+      if (s.value && /^(X|XI|XII|10|11|12)\b/i.test(s.value.trim())) {
+        return s.value.trim();
       }
     }
-    const allSelects = document.querySelectorAll('select');
-    for (const s of allSelects) {
+    for (const s of document.querySelectorAll('select')) {
       if (s.id === 'selectKelasCatatanWali') continue;
       if (s.offsetParent !== null && s.value && /^(X|XI|XII|10|11|12)\b/i.test(s.value.trim())) {
         return s.value.trim();
@@ -4712,6 +4720,34 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     return { tahunPelajaran, semester };
   }
 
+  async function ambilSemuaMasterSiswa(client) {
+    // Ambil kolom (*) dari dapodik_siswa agar aman apa pun nama kolom kelasnya (rombel / kelas / rombel_saat_ini)
+    const { data: dapoRows } = await client
+      .from('dapodik_siswa')
+      .select('*')
+      .order('nama', { ascending: true });
+
+    if (dapoRows && dapoRows.length > 0) {
+      return dapoRows.map(r => ({
+        nisn: String(r.nisn || r.nis || '').trim(),
+        nama: String(r.nama || r.nama_siswa || '').trim(),
+        kelas: String(r.rombel || r.kelas || r.rombel_saat_ini || '').trim()
+      }));
+    }
+
+    // Cadangan ke tabel siswa jika dapodik_siswa kosong
+    const { data: siswaRows } = await client
+      .from('siswa')
+      .select('*')
+      .order('nama', { ascending: true });
+
+    return (siswaRows || []).map(r => ({
+      nisn: String(r.nisn || r.nis || '').trim(),
+      nama: String(r.nama || r.nama_siswa || '').trim(),
+      kelas: String(r.kelas || r.rombel || '').trim()
+    }));
+  }
+
   async function muatDanRenderPanelCatatanWali(kelasOverride) {
     const kontainer = document.getElementById('panelCatatanWaliOtomatis');
     if (!kontainer) return;
@@ -4725,42 +4761,28 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     const areaWali = cariTargetWaliKelas();
     const { tahunPelajaran, semester } = getTahunDanSemester();
 
-    const { data: semuaKelasRows } = await client
-      .from('dapodik_siswa')
-      .select('rombel_saat_ini, kelas');
-
-    const setKelas = new Set();
-    (semuaKelasRows || []).forEach(r => {
-      const k = (r.rombel_saat_ini || r.kelas || '').trim();
-      if (k) setKelas.add(k);
-    });
-    const daftarKelas = Array.from(setKelas).sort();
-    const kelasAktif = kelasOverride || deteksiKelasTerpilih(areaWali) || daftarKelas[0] || '';
-
-    const optionsKelasHTML = daftarKelas.map(k =>
-      `<option value="${k}" ${k === kelasAktif ? 'selected' : ''}>${k}</option>`
-    ).join('');
-
-    if (!kelasAktif) {
-      kontainer.innerHTML = `<div style="padding:12px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;color:#475569;font-size:13px;">Belum ada data kelas di database.</div>`;
-      return;
-    }
-
-    kontainer.innerHTML = `<div style="padding:14px;background:#fff;border:1px solid #cbd5e1;border-radius:10px;color:#475569;font-size:13px;">Memuat data siswa dan nilai kelas <b>${kelasAktif}</b>...</div>`;
+    kontainer.innerHTML = `<div style="padding:14px;background:#fff;border:1px solid #cbd5e1;border-radius:10px;color:#475569;font-size:13px;">Memuat data siswa dan nilai...</div>`;
 
     try {
-      const { data: siswaList } = await client
-        .from('dapodik_siswa')
-        .select('nisn, nama, rombel_saat_ini, kelas')
-        .or(`rombel_saat_ini.eq."${kelasAktif}",kelas.eq."${kelasAktif}"`)
-        .order('nama', { ascending: true });
+      const semuaSiswa = await ambilSemuaMasterSiswa(client);
+
+      const setKelas = new Set(ambilOpsiKelasDariDOM(areaWali));
+      semuaSiswa.forEach(s => { if (s.kelas) setKelas.add(s.kelas); });
+      const daftarKelas = Array.from(setKelas).sort();
+
+      const kelasAktif = kelasOverride || deteksiKelasTerpilih(areaWali) || daftarKelas[0] || '';
+
+      const optionsKelasHTML = daftarKelas.map(k =>
+        `<option value="${k}" ${k === kelasAktif ? 'selected' : ''}>${k}</option>`
+      ).join('');
+
+      const siswaArr = semuaSiswa.filter(s => s.kelas.toUpperCase() === kelasAktif.toUpperCase());
 
       const [{ data: nilaiList }, { data: pelengkapList }] = await Promise.all([
         client.from('rapor_nilai').select('nisn, kode_mapel, nama_mapel, nilai_akhir_bulat').eq('kelas', kelasAktif).eq('tahun_pelajaran', tahunPelajaran).eq('semester', semester),
         client.from('rapor_pelengkap').select('*').eq('kelas', kelasAktif).eq('tahun_pelajaran', tahunPelajaran).eq('semester', semester)
       ]);
 
-      const siswaArr = siswaList || [];
       const mapNilai = {};
       (nilaiList || []).forEach(n => {
         if (!mapNilai[n.nisn]) mapNilai[n.nisn] = [];
