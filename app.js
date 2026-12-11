@@ -4579,3 +4579,284 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     sembunyikan();
   };
 })();
+// ================= FITUR INPUT & GENERATOR OTOMATIS CATATAN WALI KELAS =================
+(function initFiturCatatanWaliKelas() {
+  const KKM = 75;
+
+  function formatNamaProper(nama) {
+    return String(nama || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\b\w/g, c => c.toUpperCase());
+  }
+
+  function buatCatatanOtomatis(namaSiswa, daftarNilaiMapel) {
+    const nama = formatNamaProper(namaSiswa) || 'Peserta Didik';
+    const valid = (daftarNilaiMapel || []).filter(m => Number(m.nilai_akhir_bulat) > 0);
+
+    if (!valid.length) {
+      return `Hasil belajar ${nama} pada semester ini sudah memenuhi standar KKM 75, namun beberapa kompetensi masih perlu diperkuat. Perlu peningkatan fokus saat pembelajaran di kelas maupun ruang praktik, ketepatan penyelesaian tugas, serta keberanian bertanya kepada guru mapel. Mari tingkatkan etos belajar pada semester depan.`;
+    }
+
+    const total = valid.reduce((acc, m) => acc + Number(m.nilai_akhir_bulat || 0), 0);
+    const rata = total / valid.length;
+
+    const mapelDiBawahKKM = valid
+      .filter(m => Number(m.nilai_akhir_bulat) < KKM)
+      .map(m => m.nama_mapel || m.kode_mapel);
+
+    const mapelPasKKM = valid.filter(m => Number(m.nilai_akhir_bulat) === KKM);
+
+    // Ambil 2 mapel dengan nilai terendah untuk saran penguatan pada kategori Baik
+    const mapelTerendah = [...valid]
+      .sort((a, b) => Number(a.nilai_akhir_bulat) - Number(b.nilai_akhir_bulat))
+      .slice(0, 2)
+      .map(m => m.nama_mapel || m.kode_mapel);
+
+    // 4. Kategori Perlu Bimbingan / Ada Nilai di Bawah KKM (< 75)
+    if (mapelDiBawahKKM.length > 0) {
+      const daftarBelumTuntas = mapelDiBawahKKM.join(', ');
+      return `Pada semester ini, ${nama} memiliki beberapa potensi positif, namun masih terdapat mata pelajaran yang belum mencapai KKM 75, yaitu pada ${daftarBelumTuntas}. Diperlukan perbaikan kedisiplinan, ketuntasan tugas dan kegiatan praktik, serta pendampingan dari orang tua/wali. Segera ikuti program perbaikan/remedial dan jaga komunikasi agar capaian belajar dapat tuntas.`;
+    }
+
+    // 1. Kategori Sangat Baik (Rata-rata >= 88, semua mapel >= KKM 75)
+    if (rata >= 88) {
+      return `Capaian belajar ${nama} pada semester ini sangat membanggakan dan melampaui standar KKM 75 di seluruh mata pelajaran, baik umum maupun kejuruan. Kedisiplinan, ketekunan praktik, serta kemandirian belajar patut dipertahankan. Terus asah keterampilan sesuai kompetensi keahlian agar siap menghadapi tantangan dunia kerja maupun pengembangan diri ke jenjang berikutnya.`;
+    }
+
+    // 3. Kategori Cukup / Pas KKM (Rata-rata 75 – 77 atau ada mapel pas di angka 75)
+    if (rata < 78 || mapelPasKKM.length > 0) {
+      return `Hasil belajar ${nama} pada semester ini sudah memenuhi standar KKM 75, namun beberapa kompetensi masih perlu diperkuat. Perlu peningkatan fokus saat pembelajaran di kelas maupun ruang praktik, ketepatan penyelesaian tugas, serta keberanian bertanya kepada guru mapel. Mari tingkatkan etos belajar pada semester depan.`;
+    }
+
+    // 2. Kategori Baik / Memuaskan (Rata-rata 78 – 87, semua mapel >= KKM 75)
+    const daftarPenguatan = mapelTerendah.length ? mapelTerendah.join(' dan ') : 'beberapa mata pelajaran';
+    return `${nama} telah menunjukkan hasil belajar yang baik dan tuntas di atas KKM 75 pada semester ini. Keaktifan mengikuti pembelajaran teori dan praktik sudah berjalan cukup positif. Tingkatkan ketelitian serta konsistensi latihan pada ${daftarPenguatan} agar capaian kompetensi keahlian semakin optimal.`;
+  }
+
+  function getKonteksWaliAktif() {
+    const selKelas =
+      document.getElementById('waliKelasSelect') ||
+      document.getElementById('filterKelasWali') ||
+      document.getElementById('filterKelasRapor') ||
+      document.querySelector('select[id*="kelas" i]');
+
+    const kelas = selKelas ? selKelas.value : '';
+    const tahunPelajaran =
+      (typeof APP_CONFIG !== 'undefined' && (APP_CONFIG.TAHUN_PELAJARAN || APP_CONFIG.tahun_pelajaran)) ||
+      document.getElementById('tahunPelajaranSelect')?.value ||
+      '2026/2027';
+    const semester =
+      (typeof APP_CONFIG !== 'undefined' && (APP_CONFIG.SEMESTER || APP_CONFIG.semester)) ||
+      document.getElementById('semesterSelect')?.value ||
+      'Ganjil';
+
+    return { kelas, tahunPelajaran, semester };
+  }
+
+  async function muatDanRenderPanelCatatanWali() {
+    const kontainer = document.getElementById('panelCatatanWaliOtomatis');
+    if (!kontainer || typeof db === 'undefined') return;
+
+    const { kelas, tahunPelajaran, semester } = getKonteksWaliAktif();
+    if (!kelas) {
+      kontainer.innerHTML = `<div style="padding:12px;color:#64748b;font-size:13px;">Pilih kelas terlebih dahulu untuk mengelola Catatan Wali Kelas.</div>`;
+      return;
+    }
+
+    kontainer.innerHTML = `<div style="padding:12px;color:#475569;font-size:13px;">Memuat data siswa dan nilai kelas <b>${kelas}</b>...</div>`;
+
+    try {
+      const [{ data: siswaList }, { data: nilaiList }, { data: pelengkapList }] = await Promise.all([
+        db.from('dapodik_siswa').select('nisn, nama, rombel_saat_ini, kelas').or(`rombel_saat_ini.eq.${kelas},kelas.eq.${kelas}`).order('nama', { ascending: true }),
+        db.from('rapor_nilai').select('nisn, kode_mapel, nama_mapel, nilai_akhir_bulat').eq('kelas', kelas).eq('tahun_pelajaran', tahunPelajaran).eq('semester', semester),
+        db.from('rapor_pelengkap').select('id, nisn, catatan_wali').eq('kelas', kelas).eq('tahun_pelajaran', tahunPelajaran).eq('semester', semester)
+      ]);
+
+      const siswaArr = siswaList || [];
+      if (!siswaArr.length) {
+        kontainer.innerHTML = `<div style="padding:12px;color:#b91c1c;font-size:13px;">Data siswa kelas <b>${kelas}</b> belum ditemukan di tabel dapodik_siswa.</div>`;
+        return;
+      }
+
+      const mapNilai = {};
+      (nilaiList || []).forEach(n => {
+        if (!mapNilai[n.nisn]) mapNilai[n.nisn] = [];
+        mapNilai[n.nisn].push(n);
+      });
+
+      const mapCatatan = {};
+      (pelengkapList || []).forEach(p => {
+        mapCatatan[p.nisn] = p.catatan_wali || '';
+      });
+
+      let rowsHtml = siswaArr.map((s, idx) => {
+        const nilaiSiswa = mapNilai[s.nisn] || [];
+        const valid = nilaiSiswa.filter(m => Number(m.nilai_akhir_bulat) > 0);
+        const rata = valid.length
+          ? (valid.reduce((a, b) => a + Number(b.nilai_akhir_bulat || 0), 0) / valid.length).toFixed(1)
+          : '-';
+        const bawahKkm = valid.filter(m => Number(m.nilai_akhir_bulat) < KKM).length;
+        const badgeInfo = valid.length === 0
+          ? `<span style="background:#f1f5f9;color:#475569;padding:2px 6px;border-radius:4px;font-size:11px;">Belum ada nilai</span>`
+          : bawahKkm > 0
+            ? `<span style="background:#fee2e2;color:#b91c1c;padding:2px 6px;border-radius:4px;font-size:11px;">Rata: ${rata} (${bawahKkm} mapel &lt; 75)</span>`
+            : `<span style="background:#dcfce7;color:#166534;padding:2px 6px;border-radius:4px;font-size:11px;">Rata: ${rata} (Tuntas)</span>`;
+
+        const catatanSaatIni = mapCatatan[s.nisn] || '';
+
+        return `
+          <tr data-nisn="${s.nisn}" data-nama="${s.nama}">
+            <td style="padding:8px;border:1px solid #cbd5e1;text-align:center;vertical-align:top;">${idx + 1}</td>
+            <td style="padding:8px;border:1px solid #cbd5e1;vertical-align:top;min-width:170px;">
+              <div style="font-weight:600;color:#0f172a;">${formatNamaProper(s.nama)}</div>
+              <div style="font-size:11px;color:#64748b;margin-bottom:4px;">NISN: ${s.nisn || '-'}</div>
+              ${badgeInfo}
+            </td>
+            <td style="padding:8px;border:1px solid #cbd5e1;vertical-align:top;">
+              <textarea class="input-catatan-wali" rows="3" style="width:100%;padding:6px 8px;border:1px solid #94a3b8;border-radius:6px;font-size:12.5px;line-height:1.45;resize:vertical;" placeholder="Ketik manual atau klik tombol Template Otomatis...">${catatanSaatIni}</textarea>
+            </td>
+            <td style="padding:8px;border:1px solid #cbd5e1;text-align:center;vertical-align:top;width:135px;">
+              <button type="button" class="btn-auto-catatan-satu" style="width:100%;margin-bottom:6px;padding:6px 8px;background:#0284c7;color:#fff;border:none;border-radius:6px;font-size:11.5px;cursor:pointer;">✨ Template Otomatis</button>
+              <button type="button" class="btn-simpan-catatan-satu" style="width:100%;padding:6px 8px;background:#16a34a;color:#fff;border:none;border-radius:6px;font-size:11.5px;cursor:pointer;">💾 Simpan</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      kontainer.innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-bottom:10px;padding:10px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;">
+          <div style="font-size:13px;color:#1e293b;">
+            <b>Catatan Wali Kelas (${kelas})</b> — T.P. ${tahunPelajaran} (${semester})
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="btnGenerateSemuaCatatanWali" style="padding:7px 12px;background:#0369a1;color:#fff;border:none;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">✨ Generate Otomatis Semua Siswa</button>
+            <button type="button" id="btnSimpanSemuaCatatanWali" style="padding:7px 12px;background:#15803d;color:#fff;border:none;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">💾 Simpan Semua Catatan</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table style="width:100%;border-collapse:collapse;font-size:13px;background:#fff;">
+            <thead>
+              <tr style="background:#e2e8f0;color:#0f172a;">
+                <th style="padding:8px;border:1px solid #cbd5e1;width:40px;">No</th>
+                <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Nama Peserta Didik</th>
+                <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Catatan Wali Kelas (Manual / Otomatis)</th>
+                <th style="padding:8px;border:1px solid #cbd5e1;width:135px;">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      `;
+
+      // Tombol generate otomatis per siswa
+      kontainer.querySelectorAll('.btn-auto-catatan-satu').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const tr = btn.closest('tr');
+          const nisn = tr.dataset.nisn;
+          const nama = tr.dataset.nama;
+          const textarea = tr.querySelector('.input-catatan-wali');
+          textarea.value = buatCatatanOtomatis(nama, mapNilai[nisn] || []);
+        });
+      });
+
+      // Tombol simpan per siswa
+      kontainer.querySelectorAll('.btn-simpan-catatan-satu').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const tr = btn.closest('tr');
+          const nisn = tr.dataset.nisn;
+          const catatan = tr.querySelector('.input-catatan-wali').value.trim();
+          btn.disabled = true;
+          btn.textContent = 'Menyimpan...';
+          try {
+            await db.from('rapor_pelengkap').upsert({
+              tahun_pelajaran: tahunPelajaran,
+              semester: semester,
+              kelas: kelas,
+              nisn: nisn,
+              catatan_wali: catatan,
+              updated_at: new Date().toISOString()
+            }, { onConflict: 'tahun_pelajaran,semester,kelas,nisn' });
+            btn.textContent = '✅ Tersimpan';
+            setTimeout(() => { btn.textContent = '💾 Simpan'; btn.disabled = false; }, 1500);
+          } catch (err) {
+            alert('Gagal menyimpan catatan: ' + err.message);
+            btn.textContent = '💾 Simpan';
+            btn.disabled = false;
+          }
+        });
+      });
+
+      // Generate otomatis semua siswa
+      document.getElementById('btnGenerateSemuaCatatanWali')?.addEventListener('click', () => {
+        kontainer.querySelectorAll('tbody tr').forEach(tr => {
+          const nisn = tr.dataset.nisn;
+          const nama = tr.dataset.nama;
+          tr.querySelector('.input-catatan-wali').value = buatCatatanOtomatis(nama, mapNilai[nisn] || []);
+        });
+      });
+
+      // Simpan semua catatan sekaligus ke Supabase
+      document.getElementById('btnSimpanSemuaCatatanWali')?.addEventListener('click', async (e) => {
+        const btnAll = e.currentTarget;
+        const payload = [];
+        kontainer.querySelectorAll('tbody tr').forEach(tr => {
+          payload.push({
+            tahun_pelajaran: tahunPelajaran,
+            semester: semester,
+            kelas: kelas,
+            nisn: tr.dataset.nisn,
+            catatan_wali: tr.querySelector('.input-catatan-wali').value.trim(),
+            updated_at: new Date().toISOString()
+          });
+        });
+        btnAll.disabled = true;
+        btnAll.textContent = 'Menyimpan Semua...';
+        try {
+          const { error } = await db.from('rapor_pelengkap').upsert(payload, {
+            onConflict: 'tahun_pelajaran,semester,kelas,nisn'
+          });
+          if (error) throw error;
+          btnAll.textContent = '✅ Semua Tersimpan';
+          setTimeout(() => { btnAll.textContent = '💾 Simpan Semua Catatan'; btnAll.disabled = false; }, 1800);
+        } catch (err) {
+          alert('Gagal menyimpan semua catatan: ' + err.message);
+          btnAll.textContent = '💾 Simpan Semua Catatan';
+          btnAll.disabled = false;
+        }
+      });
+    } catch (err) {
+      kontainer.innerHTML = `<div style="padding:12px;color:#b91c1c;font-size:13px;">Terjadi kesalahan memuat data: ${err.message}</div>`;
+    }
+  }
+
+  // Sisipkan panel Catatan Wali Kelas otomatis di area Wali Kelas jika belum ada
+  function sisipkanKontainerWali() {
+    if (document.getElementById('panelCatatanWaliOtomatis')) return;
+    const areaWali =
+      document.getElementById('tabWaliKelas') ||
+      document.getElementById('waliKelasSection') ||
+      document.getElementById('panelWaliKelas') ||
+      document.querySelector('[id*="wali" i][class*="tab" i], [id*="wali" i][class*="section" i]');
+
+    if (areaWali) {
+      const div = document.createElement('div');
+      div.id = 'panelCatatanWaliOtomatis';
+      div.style.marginTop = '16px';
+      areaWali.appendChild(div);
+      muatDanRenderPanelCatatanWali();
+    }
+  }
+
+  window.muatDanRenderPanelCatatanWali = muatDanRenderPanelCatatanWali;
+  window.buatCatatanOtomatisWali = buatCatatanOtomatis;
+
+  const obs = new MutationObserver(() => sisipkanKontainerWali());
+  if (document.body) obs.observe(document.body, { childList: true, subtree: true });
+  window.addEventListener('DOMContentLoaded', sisipkanKontainerWali);
+  document.addEventListener('change', (e) => {
+    if (e.target && /kelas|semester|tahun/i.test(e.target.id || '')) {
+      muatDanRenderPanelCatatanWali();
+    }
+  });
+})();
