@@ -716,7 +716,7 @@ const RaporPrinter = {
           <table style="width:100%; margin-top:14px; font-size:10pt; border-collapse:collapse;">
             <tr>
               <td style="width:38%; vertical-align:top;">
-              <b></b>
+                <br>
                 Orang Tua/Wali
                 <div style="height:70px;"></div>
                 ........................................
@@ -726,7 +726,7 @@ const RaporPrinter = {
                 ${tglCetak}<br>
                 Wali Kelas
                 <div style="height:70px;"></div>
-                <b><u>${namaWalas}</u></b><br>
+                <b style="font-size:${fontNamaWalas}; white-space:nowrap;"><u>${namaWalas}</u></b><br>
                 NIP. ${nipWalas}
               </td>
             </tr>
@@ -736,7 +736,7 @@ const RaporPrinter = {
                   Mengetahui,<br>
                   Plt. Kepala Sekolah
                   <div style="height:70px;"></div>
-                  <b><u>${kepalaSekolah.nama}</u></b><br>
+                  <b style="white-space:nowrap;"><u>${kepalaSekolah.nama}</u></b><br>
                   NIP. ${kepalaSekolah.nip}
                 </div>
               </td>
