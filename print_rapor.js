@@ -1232,3 +1232,76 @@ Object.assign(RaporPrinter, {
     return win;
   };
 })();
+// ================= SISIPKAN KOTAK E. CATATAN WALI KELAS & F. TANGGAPAN ORANG TUA/WALI =================
+(function initKotakCatatanDanTanggapanRapor() {
+  function sisipkanKotakEF(doc) {
+    if (!doc) return;
+
+    doc.querySelectorAll('table').forEach(tbl => {
+      const txt = tbl.textContent || '';
+      // Cari tabel D. Ketidakhadiran (memuat Sakit, Izin, Tanpa Keterangan)
+      if (!/Sakit/i.test(txt) || !/Izin/i.test(txt) || !/Tanpa\s+Keterangan/i.test(txt)) return;
+
+      const parent = tbl.parentElement;
+      if (!parent || parent.querySelector('.blok-catatan-wali-ortu-rapor')) return;
+
+      // Ambil catatan wali kelas dari atribut data atau variabel global halaman cetak jika tersedia
+      const lembar = tbl.closest('[data-catatan-wali], .rapor-page, .rapor-sheet, body');
+      const catatanTersimpan =
+        (lembar && lembar.dataset && lembar.dataset.catatanWali) ||
+        window.__CATATAN_WALI_AKTIF__ ||
+        '';
+
+      const blokEF = doc.createElement('div');
+      blokEF.className = 'blok-catatan-wali-ortu-rapor';
+      blokEF.style.marginTop = '12px';
+      blokEF.style.marginBottom = '14px';
+      blokEF.innerHTML = `
+        <div style="font-weight:bold;font-size:11pt;margin-bottom:4px;">E. Catatan Wali Kelas</div>
+        <table style="width:100%;border-collapse:collapse;margin-bottom:12px;">
+          <tr>
+            <td style="border:1px solid #000;padding:8px 10px;min-height:54px;height:54px;vertical-align:top;text-align:left;font-size:10.5pt;line-height:1.45;">
+              ${catatanTersimpan ? catatanTersimpan.replace(/</g, '&lt;').replace(/>/g, '&gt;') : '&nbsp;'}
+            </td>
+          </tr>
+        </table>
+
+        <div style="font-weight:bold;font-size:11pt;margin-bottom:4px;">F. Tanggapan Orang Tua/Wali</div>
+        <table style="width:100%;border-collapse:collapse;">
+          <tr>
+            <td style="border:1px solid #000;padding:8px 10px;min-height:54px;height:54px;vertical-align:top;text-align:left;font-size:10.5pt;">
+              &nbsp;
+            </td>
+          </tr>
+        </table>
+      `;
+
+      // Sisipkan persis setelah tabel D. Ketidakhadiran
+      tbl.insertAdjacentElement('afterend', blokEF);
+    });
+  }
+
+  // Pantau di dokumen utama
+  const runMain = () => sisipkanKotakEF(document);
+  if (document.body) {
+    new MutationObserver(runMain).observe(document.body, { childList: true, subtree: true });
+  }
+  window.addEventListener('DOMContentLoaded', runMain);
+  runMain();
+
+  // Pantau jika dicetak lewat window.open
+  const _origOpen = window.open;
+  window.open = function (...args) {
+    const win = _origOpen.apply(this, args);
+    if (win) {
+      [60, 180, 450, 900].forEach(delay => {
+        setTimeout(() => {
+          try {
+            if (win.document) sisipkanKotakEF(win.document);
+          } catch (e) {}
+        }, delay);
+      });
+    }
+    return win;
+  };
+})();
