@@ -4579,7 +4579,7 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     sembunyikan();
   };
 })();
-// ================= FITUR INPUT & GENERATOR OTOMATIS CATATAN WALI KELAS =================
+// ================= FITUR INPUT & GENERATOR OTOMATIS CATATAN WALI KELAS (SUMBER: TABEL rapor_nilai) =================
 (function initFiturCatatanWaliKelas() {
   const KKM = 75;
   let _cachedClient = null;
@@ -4720,34 +4720,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     return { tahunPelajaran, semester };
   }
 
-  async function ambilSemuaMasterSiswa(client) {
-    // Ambil kolom (*) dari dapodik_siswa agar aman apa pun nama kolom kelasnya (rombel / kelas / rombel_saat_ini)
-    const { data: dapoRows } = await client
-      .from('dapodik_siswa')
-      .select('*')
-      .order('nama', { ascending: true });
-
-    if (dapoRows && dapoRows.length > 0) {
-      return dapoRows.map(r => ({
-        nisn: String(r.nisn || r.nis || '').trim(),
-        nama: String(r.nama || r.nama_siswa || '').trim(),
-        kelas: String(r.rombel || r.kelas || r.rombel_saat_ini || '').trim()
-      }));
-    }
-
-    // Cadangan ke tabel siswa jika dapodik_siswa kosong
-    const { data: siswaRows } = await client
-      .from('siswa')
-      .select('*')
-      .order('nama', { ascending: true });
-
-    return (siswaRows || []).map(r => ({
-      nisn: String(r.nisn || r.nis || '').trim(),
-      nama: String(r.nama || r.nama_siswa || '').trim(),
-      kelas: String(r.kelas || r.rombel || '').trim()
-    }));
-  }
-
   async function muatDanRenderPanelCatatanWali(kelasOverride) {
     const kontainer = document.getElementById('panelCatatanWaliOtomatis');
     if (!kontainer) return;
@@ -4761,13 +4733,21 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     const areaWali = cariTargetWaliKelas();
     const { tahunPelajaran, semester } = getTahunDanSemester();
 
-    kontainer.innerHTML = `<div style="padding:14px;background:#fff;border:1px solid #cbd5e1;border-radius:10px;color:#475569;font-size:13px;">Memuat data siswa dan nilai...</div>`;
+    kontainer.innerHTML = `<div style="padding:14px;background:#fff;border:1px solid #cbd5e1;border-radius:10px;color:#475569;font-size:13px;">Memuat data siswa dan nilai dari tabel <b>rapor_nilai</b>...</div>`;
 
     try {
-      const semuaSiswa = await ambilSemuaMasterSiswa(client);
+      // Ambil semua kelas unik langsung dari tabel rapor_nilai
+      const { data: kelasRows } = await client
+        .from('rapor_nilai')
+        .select('kelas')
+        .eq('tahun_pelajaran', tahunPelajaran)
+        .eq('semester', semester);
 
       const setKelas = new Set(ambilOpsiKelasDariDOM(areaWali));
-      semuaSiswa.forEach(s => { if (s.kelas) setKelas.add(s.kelas); });
+      (kelasRows || []).forEach(r => {
+        const k = String(r.kelas || '').trim();
+        if (k) setKelas.add(k);
+      });
       const daftarKelas = Array.from(setKelas).sort();
 
       const kelasAktif = kelasOverride || deteksiKelasTerpilih(areaWali) || daftarKelas[0] || '';
@@ -4776,22 +4756,53 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
         `<option value="${k}" ${k === kelasAktif ? 'selected' : ''}>${k}</option>`
       ).join('');
 
-      const siswaArr = semuaSiswa.filter(s => s.kelas.toUpperCase() === kelasAktif.toUpperCase());
+      if (!kelasAktif) {
+        kontainer.innerHTML = `<div style="padding:12px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;color:#475569;font-size:13px;">Belum ada data kelas di tabel <b>rapor_nilai</b> untuk ${tahunPelajaran} (${semester}).</div>`;
+        return;
+      }
 
-      const [{ data: nilaiList }, { data: pelengkapList }] = await Promise.all([
-        client.from('rapor_nilai').select('nisn, kode_mapel, nama_mapel, nilai_akhir_bulat').eq('kelas', kelasAktif).eq('tahun_pelajaran', tahunPelajaran).eq('semester', semester),
-        client.from('rapor_pelengkap').select('*').eq('kelas', kelasAktif).eq('tahun_pelajaran', tahunPelajaran).eq('semester', semester)
+      // Ambil nilai & catatan pelengkap untuk kelas terpilih langsung dari rapor_nilai dan rapor_pelengkap
+      const [{ data: nilaiList, error: errNilai }, { data: pelengkapList }] = await Promise.all([
+        client
+          .from('rapor_nilai')
+          .select('nisn, nama_siswa, kode_mapel, nama_mapel, nilai_akhir_bulat')
+          .eq('kelas', kelasAktif)
+          .eq('tahun_pelajaran', tahunPelajaran)
+          .eq('semester', semester),
+        client
+          .from('rapor_pelengkap')
+          .select('*')
+          .eq('kelas', kelasAktif)
+          .eq('tahun_pelajaran', tahunPelajaran)
+          .eq('semester', semester)
       ]);
 
+      if (errNilai) throw errNilai;
+
+      // Kelompokkan daftar siswa unik & daftar nilai per siswa dari rapor_nilai
+      const mapSiswa = {};
       const mapNilai = {};
+
       (nilaiList || []).forEach(n => {
-        if (!mapNilai[n.nisn]) mapNilai[n.nisn] = [];
-        mapNilai[n.nisn].push(n);
+        const nisn = String(n.nisn || '').trim();
+        if (!nisn) return;
+        if (!mapSiswa[nisn]) {
+          mapSiswa[nisn] = {
+            nisn: nisn,
+            nama: String(n.nama_siswa || '').trim() || 'Peserta Didik'
+          };
+        } else if (n.nama_siswa && mapSiswa[nisn].nama === 'Peserta Didik') {
+          mapSiswa[nisn].nama = String(n.nama_siswa).trim();
+        }
+        if (!mapNilai[nisn]) mapNilai[nisn] = [];
+        mapNilai[nisn].push(n);
       });
+
+      const siswaArr = Object.values(mapSiswa).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
 
       const mapPelengkap = {};
       (pelengkapList || []).forEach(p => {
-        mapPelengkap[p.nisn] = p;
+        mapPelengkap[String(p.nisn || '').trim()] = p;
       });
 
       const rowsHtml = siswaArr.map((s, idx) => {
@@ -4853,7 +4864,7 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
                   <th style="padding:8px;border:1px solid #cbd5e1;width:145px;">Aksi</th>
                 </tr>
               </thead>
-              <tbody>${rowsHtml || '<tr><td colspan="4" style="padding:12px;text-align:center;color:#64748b;">Tidak ada siswa di kelas ini.</td></tr>'}</tbody>
+              <tbody>${rowsHtml || '<tr><td colspan="4" style="padding:12px;text-align:center;color:#64748b;">Tidak ada siswa di kelas ini pada tabel rapor_nilai.</td></tr>'}</tbody>
             </table>
           </div>
         </div>
