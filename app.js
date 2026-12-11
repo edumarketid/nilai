@@ -4579,10 +4579,11 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     sembunyikan();
   };
 })();
-// ================= FITUR INPUT & GENERATOR OTOMATIS CATATAN WALI KELAS (SUMBER: TABEL rapor_nilai) =================
+// ================= FITUR INPUT & GENERATOR OTOMATIS CATATAN WALI KELAS (TERKUNCI PADA KELAS BINAAN) =================
 (function initFiturCatatanWaliKelas() {
   const KKM = 75;
   let _cachedClient = null;
+  let _kelasTerakhirDimuat = '';
 
   function getSupabaseClient() {
     if (_cachedClient) return _cachedClient;
@@ -4676,36 +4677,28 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     return null;
   }
 
-  function ambilOpsiKelasDariDOM(areaWali) {
-    const hasil = [];
+  // Ambil khusus dropdown "Kelas Binaan" di halaman Wali Kelas
+  function getSelectKelasBinaan(areaWali) {
     const ruang = areaWali || document;
-    ruang.querySelectorAll('select').forEach(sel => {
-      if (sel.id === 'selectKelasCatatanWali') return;
-      Array.from(sel.options || []).forEach(opt => {
-        const val = (opt.value || '').trim();
-        if (val && /^(X|XI|XII|10|11|12)\b/i.test(val) && !hasil.includes(val)) {
-          hasil.push(val);
-        }
-      });
-    });
-    return hasil;
-  }
 
-  function deteksiKelasTerpilih(areaWali) {
-    const ruang = areaWali || document;
+    // 1. Cari berdasarkan label "Kelas Binaan"
+    const labels = ruang.querySelectorAll('label, div, span');
+    for (const lbl of labels) {
+      if (lbl.children.length > 1) continue;
+      if (/^Kelas\s+Binaan$/i.test((lbl.textContent || '').trim())) {
+        const grup = lbl.parentElement;
+        const sel = grup?.querySelector('select') || grup?.parentElement?.querySelector('select');
+        if (sel) return sel;
+      }
+    }
+
+    // 2. Fallback ke dropdown kelas di dalam area Wali Kelas (yang bukan dropdown Pilih Peserta Didik)
     for (const s of ruang.querySelectorAll('select')) {
-      if (s.id === 'selectKelasCatatanWali') continue;
       if (s.value && /^(X|XI|XII|10|11|12)\b/i.test(s.value.trim())) {
-        return s.value.trim();
+        return s;
       }
     }
-    for (const s of document.querySelectorAll('select')) {
-      if (s.id === 'selectKelasCatatanWali') continue;
-      if (s.offsetParent !== null && s.value && /^(X|XI|XII|10|11|12)\b/i.test(s.value.trim())) {
-        return s.value.trim();
-      }
-    }
-    return '';
+    return null;
   }
 
   function getTahunDanSemester() {
@@ -4720,7 +4713,7 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     return { tahunPelajaran, semester };
   }
 
-  async function muatDanRenderPanelCatatanWali(kelasOverride) {
+  async function muatDanRenderPanelCatatanWali(forceRefresh = false) {
     const kontainer = document.getElementById('panelCatatanWaliOtomatis');
     if (!kontainer) return;
 
@@ -4731,37 +4724,24 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     }
 
     const areaWali = cariTargetWaliKelas();
+    const selKelasBinaan = getSelectKelasBinaan(areaWali);
+    const kelasAktif = (selKelasBinaan?.value || '').trim();
     const { tahunPelajaran, semester } = getTahunDanSemester();
 
-    kontainer.innerHTML = `<div style="padding:14px;background:#fff;border:1px solid #cbd5e1;border-radius:10px;color:#475569;font-size:13px;">Memuat data siswa dan nilai dari tabel <b>rapor_nilai</b>...</div>`;
+    if (!kelasAktif) {
+      kontainer.innerHTML = `<div style="padding:12px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;color:#475569;font-size:13px;">Silakan pilih <b>Kelas Binaan</b> di bagian atas terlebih dahulu.</div>`;
+      return;
+    }
+
+    const kunciSaatIni = `${kelasAktif}|${tahunPelajaran}|${semester}`;
+    if (!forceRefresh && _kelasTerakhirDimuat === kunciSaatIni && kontainer.querySelector('tbody')) {
+      return;
+    }
+    _kelasTerakhirDimuat = kunciSaatIni;
+
+    kontainer.innerHTML = `<div style="padding:14px;background:#fff;border:1px solid #cbd5e1;border-radius:10px;color:#475569;font-size:13px;">Memuat data siswa dan nilai Kelas Binaan <b>${kelasAktif}</b>...</div>`;
 
     try {
-      // Ambil semua kelas unik langsung dari tabel rapor_nilai
-      const { data: kelasRows } = await client
-        .from('rapor_nilai')
-        .select('kelas')
-        .eq('tahun_pelajaran', tahunPelajaran)
-        .eq('semester', semester);
-
-      const setKelas = new Set(ambilOpsiKelasDariDOM(areaWali));
-      (kelasRows || []).forEach(r => {
-        const k = String(r.kelas || '').trim();
-        if (k) setKelas.add(k);
-      });
-      const daftarKelas = Array.from(setKelas).sort();
-
-      const kelasAktif = kelasOverride || deteksiKelasTerpilih(areaWali) || daftarKelas[0] || '';
-
-      const optionsKelasHTML = daftarKelas.map(k =>
-        `<option value="${k}" ${k === kelasAktif ? 'selected' : ''}>${k}</option>`
-      ).join('');
-
-      if (!kelasAktif) {
-        kontainer.innerHTML = `<div style="padding:12px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;color:#475569;font-size:13px;">Belum ada data kelas di tabel <b>rapor_nilai</b> untuk ${tahunPelajaran} (${semester}).</div>`;
-        return;
-      }
-
-      // Ambil nilai & catatan pelengkap untuk kelas terpilih langsung dari rapor_nilai dan rapor_pelengkap
       const [{ data: nilaiList, error: errNilai }, { data: pelengkapList }] = await Promise.all([
         client
           .from('rapor_nilai')
@@ -4779,7 +4759,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
 
       if (errNilai) throw errNilai;
 
-      // Kelompokkan daftar siswa unik & daftar nilai per siswa dari rapor_nilai
       const mapSiswa = {};
       const mapNilai = {};
 
@@ -4844,9 +4823,7 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
           <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:12px;padding:10px 12px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;">
             <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13.5px;color:#0f172a;">
               <b>📝 Catatan Wali Kelas (E. Rapor)</b>
-              <select id="selectKelasCatatanWali" style="padding:5px 10px;border:1px solid #94a3b8;border-radius:6px;font-size:13px;font-weight:600;background:#fff;">
-                ${optionsKelasHTML}
-              </select>
+              <span style="background:#dbeafe;color:#1e40af;padding:3px 10px;border-radius:6px;font-weight:700;font-size:12.5px;">Kelas Binaan: ${kelasAktif}</span>
               <span style="font-size:12px;color:#475569;">(${tahunPelajaran} • ${semester})</span>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -4864,15 +4841,11 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
                   <th style="padding:8px;border:1px solid #cbd5e1;width:145px;">Aksi</th>
                 </tr>
               </thead>
-              <tbody>${rowsHtml || '<tr><td colspan="4" style="padding:12px;text-align:center;color:#64748b;">Tidak ada siswa di kelas ini pada tabel rapor_nilai.</td></tr>'}</tbody>
+              <tbody>${rowsHtml || '<tr><td colspan="4" style="padding:12px;text-align:center;color:#64748b;">Tidak ada siswa di kelas binaan ini pada tabel rapor_nilai.</td></tr>'}</tbody>
             </table>
           </div>
         </div>
       `;
-
-      document.getElementById('selectKelasCatatanWali')?.addEventListener('change', (e) => {
-        muatDanRenderPanelCatatanWali(e.target.value);
-      });
 
       kontainer.querySelectorAll('.btn-auto-catatan-satu').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -4967,23 +4940,22 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
       panel.id = 'panelCatatanWaliOtomatis';
       panel.style.marginTop = '20px';
       areaWali.appendChild(panel);
-      muatDanRenderPanelCatatanWali();
-    } else if (!areaWali.contains(panel)) {
-      areaWali.appendChild(panel);
+      muatDanRenderPanelCatatanWali(true);
+    } else {
+      if (!areaWali.contains(panel)) areaWali.appendChild(panel);
+      muatDanRenderPanelCatatanWali(false);
     }
   }
 
-  window.muatDanRenderPanelCatatanWali = muatDanRenderPanelCatatanWali;
+  window.muatDanRenderPanelCatatanWali = () => muatDanRenderPanelCatatanWali(true);
   window.buatCatatanOtomatisWali = buatCatatanOtomatis;
 
   setInterval(pastikanPanelCatatanTerpasang, 700);
   window.addEventListener('DOMContentLoaded', pastikanPanelCatatanTerpasang);
-  document.addEventListener('click', () => setTimeout(pastikanPanelCatatanTerpasang, 150));
   document.addEventListener('change', (e) => {
-    if (e.target && e.target.id !== 'selectKelasCatatanWali' && /kelas|semester|tahun/i.test(e.target.id || '')) {
-      const areaWali = cariTargetWaliKelas();
-      const kelasBaru = deteksiKelasTerpilih(areaWali);
-      if (kelasBaru) muatDanRenderPanelCatatanWali(kelasBaru);
+    if (e.target && e.target.tagName === 'SELECT') {
+      _kelasTerakhirDimuat = '';
+      setTimeout(() => muatDanRenderPanelCatatanWali(true), 100);
     }
   });
 })();
