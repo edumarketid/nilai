@@ -4583,6 +4583,20 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
 (function initFiturCatatanWaliKelas() {
   const KKM = 75;
 
+  function getSupabaseClient() {
+    if (typeof db !== 'undefined' && db && typeof db.from === 'function') return db;
+    if (typeof supabaseClient !== 'undefined' && supabaseClient && typeof supabaseClient.from === 'function') return supabaseClient;
+    if (typeof sb !== 'undefined' && sb && typeof sb.from === 'function') return sb;
+    if (typeof _supabase !== 'undefined' && _supabase && typeof _supabase.from === 'function') return _supabase;
+    for (const k of Object.keys(window)) {
+      try {
+        const v = window[k];
+        if (v && typeof v === 'object' && typeof v.from === 'function' && v.auth) return v;
+      } catch (e) {}
+    }
+    return null;
+  }
+
   function formatNamaProper(nama) {
     return String(nama || '')
       .trim()
@@ -4607,7 +4621,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
 
     const mapelPasKKM = valid.filter(m => Number(m.nilai_akhir_bulat) === KKM);
 
-    // Ambil 2 mapel dengan nilai terendah untuk saran penguatan pada kategori Baik
     const mapelTerendah = [...valid]
       .sort((a, b) => Number(a.nilai_akhir_bulat) - Number(b.nilai_akhir_bulat))
       .slice(0, 2)
@@ -4634,8 +4647,21 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     return `${nama} telah menunjukkan hasil belajar yang baik dan tuntas di atas KKM 75 pada semester ini. Keaktifan mengikuti pembelajaran teori dan praktik sudah berjalan cukup positif. Tingkatkan ketelitian serta konsistensi latihan pada ${daftarPenguatan} agar capaian kompetensi keahlian semakin optimal.`;
   }
 
+  function cariSectionWali() {
+    const kandidat = [
+      document.getElementById('tab-wali'),
+      document.getElementById('tab-walas'),
+      document.getElementById('tab-wali-kelas'),
+      document.getElementById('tabWaliKelas'),
+      ...document.querySelectorAll('main > section[id*="wali" i], main > section[id*="walas" i], section[id^="tab-"][id*="wali" i], section[id^="tab-"][id*="walas" i]')
+    ].filter(Boolean);
+    return kandidat[0] || null;
+  }
+
   function getKonteksWaliAktif() {
+    const areaWali = cariSectionWali() || document;
     const selKelas =
+      areaWali.querySelector('select[id*="kelas" i]') ||
       document.getElementById('waliKelasSelect') ||
       document.getElementById('filterKelasWali') ||
       document.getElementById('filterKelasRapor') ||
@@ -4643,12 +4669,14 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
 
     const kelas = selKelas ? selKelas.value : '';
     const tahunPelajaran =
-      (typeof APP_CONFIG !== 'undefined' && (APP_CONFIG.TAHUN_PELAJARAN || APP_CONFIG.tahun_pelajaran)) ||
       document.getElementById('tahunPelajaranSelect')?.value ||
+      document.querySelector('select[id*="tahun" i]')?.value ||
+      (typeof APP_CONFIG !== 'undefined' && (APP_CONFIG.TAHUN_PELAJARAN || APP_CONFIG.tahun_pelajaran)) ||
       '2026/2027';
     const semester =
-      (typeof APP_CONFIG !== 'undefined' && (APP_CONFIG.SEMESTER || APP_CONFIG.semester)) ||
       document.getElementById('semesterSelect')?.value ||
+      document.querySelector('select[id*="semester" i]')?.value ||
+      (typeof APP_CONFIG !== 'undefined' && (APP_CONFIG.SEMESTER || APP_CONFIG.semester)) ||
       'Ganjil';
 
     return { kelas, tahunPelajaran, semester };
@@ -4656,26 +4684,42 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
 
   async function muatDanRenderPanelCatatanWali() {
     const kontainer = document.getElementById('panelCatatanWaliOtomatis');
-    if (!kontainer || typeof db === 'undefined') return;
+    const client = getSupabaseClient();
+    if (!kontainer || !client) return;
 
     const { kelas, tahunPelajaran, semester } = getKonteksWaliAktif();
     if (!kelas) {
-      kontainer.innerHTML = `<div style="padding:12px;color:#64748b;font-size:13px;">Pilih kelas terlebih dahulu untuk mengelola Catatan Wali Kelas.</div>`;
+      kontainer.innerHTML = `<div style="padding:12px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;color:#475569;font-size:13px;">Pilih kelas terlebih dahulu untuk menampilkan inputan <b>E. Catatan Wali Kelas</b>.</div>`;
       return;
     }
 
     kontainer.innerHTML = `<div style="padding:12px;color:#475569;font-size:13px;">Memuat data siswa dan nilai kelas <b>${kelas}</b>...</div>`;
 
     try {
-      const [{ data: siswaList }, { data: nilaiList }, { data: pelengkapList }] = await Promise.all([
-        db.from('dapodik_siswa').select('nisn, nama, rombel_saat_ini, kelas').or(`rombel_saat_ini.eq.${kelas},kelas.eq.${kelas}`).order('nama', { ascending: true }),
-        db.from('rapor_nilai').select('nisn, kode_mapel, nama_mapel, nilai_akhir_bulat').eq('kelas', kelas).eq('tahun_pelajaran', tahunPelajaran).eq('semester', semester),
-        db.from('rapor_pelengkap').select('id, nisn, catatan_wali').eq('kelas', kelas).eq('tahun_pelajaran', tahunPelajaran).eq('semester', semester)
+      let { data: siswaList } = await client
+        .from('dapodik_siswa')
+        .select('nisn, nama, rombel_saat_ini, kelas')
+        .or(`rombel_saat_ini.eq.${kelas},kelas.eq.${kelas}`)
+        .order('nama', { ascending: true });
+
+      // Fallback jika tabel menggunakan nama 'siswa' atau kolom 'rombel'
+      if (!siswaList || !siswaList.length) {
+        const resAlt = await client
+          .from('dapodik_siswa')
+          .select('nisn, nama, rombel')
+          .eq('rombel', kelas)
+          .order('nama', { ascending: true });
+        siswaList = resAlt.data || [];
+      }
+
+      const [{ data: nilaiList }, { data: pelengkapList }] = await Promise.all([
+        client.from('rapor_nilai').select('nisn, kode_mapel, nama_mapel, nilai_akhir_bulat').eq('kelas', kelas).eq('tahun_pelajaran', tahunPelajaran).eq('semester', semester),
+        client.from('rapor_pelengkap').select('*').eq('kelas', kelas).eq('tahun_pelajaran', tahunPelajaran).eq('semester', semester)
       ]);
 
       const siswaArr = siswaList || [];
       if (!siswaArr.length) {
-        kontainer.innerHTML = `<div style="padding:12px;color:#b91c1c;font-size:13px;">Data siswa kelas <b>${kelas}</b> belum ditemukan di tabel dapodik_siswa.</div>`;
+        kontainer.innerHTML = `<div style="padding:12px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;color:#b91c1c;font-size:13px;">Data siswa kelas <b>${kelas}</b> belum ditemukan.</div>`;
         return;
       }
 
@@ -4685,12 +4729,12 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
         mapNilai[n.nisn].push(n);
       });
 
-      const mapCatatan = {};
+      const mapPelengkap = {};
       (pelengkapList || []).forEach(p => {
-        mapCatatan[p.nisn] = p.catatan_wali || '';
+        mapPelengkap[p.nisn] = p;
       });
 
-      let rowsHtml = siswaArr.map((s, idx) => {
+      const rowsHtml = siswaArr.map((s, idx) => {
         const nilaiSiswa = mapNilai[s.nisn] || [];
         const valid = nilaiSiswa.filter(m => Number(m.nilai_akhir_bulat) > 0);
         const rata = valid.length
@@ -4703,12 +4747,12 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
             ? `<span style="background:#fee2e2;color:#b91c1c;padding:2px 6px;border-radius:4px;font-size:11px;">Rata: ${rata} (${bawahKkm} mapel &lt; 75)</span>`
             : `<span style="background:#dcfce7;color:#166534;padding:2px 6px;border-radius:4px;font-size:11px;">Rata: ${rata} (Tuntas)</span>`;
 
-        const catatanSaatIni = mapCatatan[s.nisn] || '';
+        const catatanSaatIni = mapPelengkap[s.nisn]?.catatan_wali || '';
 
         return `
           <tr data-nisn="${s.nisn}" data-nama="${s.nama}">
             <td style="padding:8px;border:1px solid #cbd5e1;text-align:center;vertical-align:top;">${idx + 1}</td>
-            <td style="padding:8px;border:1px solid #cbd5e1;vertical-align:top;min-width:170px;">
+            <td style="padding:8px;border:1px solid #cbd5e1;vertical-align:top;min-width:175px;">
               <div style="font-weight:600;color:#0f172a;">${formatNamaProper(s.nama)}</div>
               <div style="font-size:11px;color:#64748b;margin-bottom:4px;">NISN: ${s.nisn || '-'}</div>
               ${badgeInfo}
@@ -4716,7 +4760,7 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
             <td style="padding:8px;border:1px solid #cbd5e1;vertical-align:top;">
               <textarea class="input-catatan-wali" rows="3" style="width:100%;padding:6px 8px;border:1px solid #94a3b8;border-radius:6px;font-size:12.5px;line-height:1.45;resize:vertical;" placeholder="Ketik manual atau klik tombol Template Otomatis...">${catatanSaatIni}</textarea>
             </td>
-            <td style="padding:8px;border:1px solid #cbd5e1;text-align:center;vertical-align:top;width:135px;">
+            <td style="padding:8px;border:1px solid #cbd5e1;text-align:center;vertical-align:top;width:140px;">
               <button type="button" class="btn-auto-catatan-satu" style="width:100%;margin-bottom:6px;padding:6px 8px;background:#0284c7;color:#fff;border:none;border-radius:6px;font-size:11.5px;cursor:pointer;">✨ Template Otomatis</button>
               <button type="button" class="btn-simpan-catatan-satu" style="width:100%;padding:6px 8px;background:#16a34a;color:#fff;border:none;border-radius:6px;font-size:11.5px;cursor:pointer;">💾 Simpan</button>
             </td>
@@ -4725,51 +4769,52 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
       }).join('');
 
       kontainer.innerHTML = `
-        <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-bottom:10px;padding:10px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;">
-          <div style="font-size:13px;color:#1e293b;">
-            <b>Catatan Wali Kelas (${kelas})</b> — T.P. ${tahunPelajaran} (${semester})
+        <div style="background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;padding:14px;box-shadow:0 1px 3px rgba(0,0,0,0.05);">
+          <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-bottom:10px;padding:10px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;">
+            <div style="font-size:13.5px;color:#1e293b;">
+              <b>E. Catatan Wali Kelas (${kelas})</b> — T.P. ${tahunPelajaran} (${semester})
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" id="btnGenerateSemuaCatatanWali" style="padding:7px 12px;background:#0369a1;color:#fff;border:none;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">✨ Generate Otomatis Semua Siswa</button>
+              <button type="button" id="btnSimpanSemuaCatatanWali" style="padding:7px 12px;background:#15803d;color:#fff;border:none;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">💾 Simpan Semua Catatan</button>
+            </div>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" id="btnGenerateSemuaCatatanWali" style="padding:7px 12px;background:#0369a1;color:#fff;border:none;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">✨ Generate Otomatis Semua Siswa</button>
-            <button type="button" id="btnSimpanSemuaCatatanWali" style="padding:7px 12px;background:#15803d;color:#fff;border:none;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">💾 Simpan Semua Catatan</button>
+          <div style="overflow-x:auto;">
+            <table style="width:100%;border-collapse:collapse;font-size:13px;background:#fff;">
+              <thead>
+                <tr style="background:#e2e8f0;color:#0f172a;">
+                  <th style="padding:8px;border:1px solid #cbd5e1;width:40px;">No</th>
+                  <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Nama Peserta Didik</th>
+                  <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Catatan Wali Kelas (Manual / Otomatis)</th>
+                  <th style="padding:8px;border:1px solid #cbd5e1;width:140px;">Aksi</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
           </div>
-        </div>
-        <div style="overflow-x:auto;">
-          <table style="width:100%;border-collapse:collapse;font-size:13px;background:#fff;">
-            <thead>
-              <tr style="background:#e2e8f0;color:#0f172a;">
-                <th style="padding:8px;border:1px solid #cbd5e1;width:40px;">No</th>
-                <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Nama Peserta Didik</th>
-                <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Catatan Wali Kelas (Manual / Otomatis)</th>
-                <th style="padding:8px;border:1px solid #cbd5e1;width:135px;">Aksi</th>
-              </tr>
-            </thead>
-            <tbody>${rowsHtml}</tbody>
-          </table>
         </div>
       `;
 
-      // Tombol generate otomatis per siswa
       kontainer.querySelectorAll('.btn-auto-catatan-satu').forEach(btn => {
         btn.addEventListener('click', () => {
           const tr = btn.closest('tr');
           const nisn = tr.dataset.nisn;
           const nama = tr.dataset.nama;
-          const textarea = tr.querySelector('.input-catatan-wali');
-          textarea.value = buatCatatanOtomatis(nama, mapNilai[nisn] || []);
+          tr.querySelector('.input-catatan-wali').value = buatCatatanOtomatis(nama, mapNilai[nisn] || []);
         });
       });
 
-      // Tombol simpan per siswa
       kontainer.querySelectorAll('.btn-simpan-catatan-satu').forEach(btn => {
         btn.addEventListener('click', async () => {
           const tr = btn.closest('tr');
           const nisn = tr.dataset.nisn;
           const catatan = tr.querySelector('.input-catatan-wali').value.trim();
+          const existing = mapPelengkap[nisn] || {};
           btn.disabled = true;
           btn.textContent = 'Menyimpan...';
           try {
-            await db.from('rapor_pelengkap').upsert({
+            const { error } = await client.from('rapor_pelengkap').upsert({
+              ...existing,
               tahun_pelajaran: tahunPelajaran,
               semester: semester,
               kelas: kelas,
@@ -4777,6 +4822,8 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
               catatan_wali: catatan,
               updated_at: new Date().toISOString()
             }, { onConflict: 'tahun_pelajaran,semester,kelas,nisn' });
+            if (error) throw error;
+            mapPelengkap[nisn] = { ...existing, catatan_wali: catatan };
             btn.textContent = '✅ Tersimpan';
             setTimeout(() => { btn.textContent = '💾 Simpan'; btn.disabled = false; }, 1500);
           } catch (err) {
@@ -4787,7 +4834,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
         });
       });
 
-      // Generate otomatis semua siswa
       document.getElementById('btnGenerateSemuaCatatanWali')?.addEventListener('click', () => {
         kontainer.querySelectorAll('tbody tr').forEach(tr => {
           const nisn = tr.dataset.nisn;
@@ -4796,16 +4842,18 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
         });
       });
 
-      // Simpan semua catatan sekaligus ke Supabase
       document.getElementById('btnSimpanSemuaCatatanWali')?.addEventListener('click', async (e) => {
         const btnAll = e.currentTarget;
         const payload = [];
         kontainer.querySelectorAll('tbody tr').forEach(tr => {
+          const nisn = tr.dataset.nisn;
+          const existing = mapPelengkap[nisn] || {};
           payload.push({
+            ...existing,
             tahun_pelajaran: tahunPelajaran,
             semester: semester,
             kelas: kelas,
-            nisn: tr.dataset.nisn,
+            nisn: nisn,
             catatan_wali: tr.querySelector('.input-catatan-wali').value.trim(),
             updated_at: new Date().toISOString()
           });
@@ -4813,7 +4861,7 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
         btnAll.disabled = true;
         btnAll.textContent = 'Menyimpan Semua...';
         try {
-          const { error } = await db.from('rapor_pelengkap').upsert(payload, {
+          const { error } = await client.from('rapor_pelengkap').upsert(payload, {
             onConflict: 'tahun_pelajaran,semester,kelas,nisn'
           });
           if (error) throw error;
@@ -4830,30 +4878,31 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     }
   }
 
-  // Sisipkan panel Catatan Wali Kelas otomatis di area Wali Kelas jika belum ada
   function sisipkanKontainerWali() {
-    if (document.getElementById('panelCatatanWaliOtomatis')) return;
-    const areaWali =
-      document.getElementById('tabWaliKelas') ||
-      document.getElementById('waliKelasSection') ||
-      document.getElementById('panelWaliKelas') ||
-      document.querySelector('[id*="wali" i][class*="tab" i], [id*="wali" i][class*="section" i]');
-
-    if (areaWali) {
+    const areaWali = cariSectionWali();
+    if (!areaWali) return;
+    if (!document.getElementById('panelCatatanWaliOtomatis')) {
       const div = document.createElement('div');
       div.id = 'panelCatatanWaliOtomatis';
       div.style.marginTop = '16px';
       areaWali.appendChild(div);
-      muatDanRenderPanelCatatanWali();
     }
+    muatDanRenderPanelCatatanWali();
   }
 
   window.muatDanRenderPanelCatatanWali = muatDanRenderPanelCatatanWali;
   window.buatCatatanOtomatisWali = buatCatatanOtomatis;
 
-  const obs = new MutationObserver(() => sisipkanKontainerWali());
+  const obs = new MutationObserver(() => {
+    if (!document.getElementById('panelCatatanWaliOtomatis')) sisipkanKontainerWali();
+  });
   if (document.body) obs.observe(document.body, { childList: true, subtree: true });
   window.addEventListener('DOMContentLoaded', sisipkanKontainerWali);
+  document.addEventListener('click', (e) => {
+    if (e.target && /wali|walas/i.test(`${e.target.id || ''} ${e.target.textContent || ''}`)) {
+      setTimeout(sisipkanKontainerWali, 150);
+    }
+  });
   document.addEventListener('change', (e) => {
     if (e.target && /kelas|semester|tahun/i.test(e.target.id || '')) {
       muatDanRenderPanelCatatanWali();
