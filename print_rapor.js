@@ -500,27 +500,27 @@ const RaporPrinter = {
   },
 
   // Membagi baris nilai ke 1 atau 2 lembar F4 secara otomatis berdasarkan panjang teks capaian kompetensi
- // Membagi baris nilai ke 1 atau 2 lembar F4 secara otomatis berdasarkan tinggi halaman F4
+ // Membagi baris nilai ke 1 atau 2 lembar F4 secara presisi tanpa menabrak footer maupun menyisakan ruang berlebih
   bagiHalamanTabelNilai(itemRows) {
-    // Kapasitas optimal kertas F4 (324mm) dengan font 9.5pt sehingga tidak menyisakan ruang kosong terlalu lebar
-    const MAX_LINES_PER_PAGE = 68;
+    // Titik aman untuk kertas F4 (324mm) agar baik deskripsi panjang (XII) maupun pendek (X/XI) tetap di atas garis footer
+    const MAX_LINES_PER_PAGE = 56;
     const pages = [[]];
     let currentLines = 0;
 
     const hitungBarisItem = (item) => {
-      if (item.type === 'group') return 1.5;
+      if (item.type === 'group') return 1.6;
       const teksCapaian = String(item.capaian || '-');
-      // Lebar kolom capaian kompetensi ~68 karakter per baris pada font 9.5pt
-      const barisCapaian = Math.max(1, Math.ceil(teksCapaian.length / 68));
-      const barisMapel = Math.max(1, Math.ceil(String(item.namaMapel || '').length / 30));
-      return Math.max(barisCapaian, barisMapel) + 0.45;
+      // Lebar riil kolom capaian kompetensi pada kertas F4 adalah ~53 karakter per baris
+      const barisCapaian = Math.max(1, Math.ceil(teksCapaian.length / 53));
+      const barisMapel = Math.max(1, Math.ceil(String(item.namaMapel || '').length / 28));
+      return Math.max(barisCapaian, barisMapel) + 0.55;
     };
 
     itemRows.forEach((item, idx) => {
       const estimasiBaris = hitungBarisItem(item);
 
       if (item.type === 'group') {
-        // Cek mapel pertama setelah judul kelompok agar judul tidak tertinggal sendirian di dasar halaman
+        // Pastikan judul kelompok tidak tertinggal sendirian di dasar halaman
         const nextItem = itemRows[idx + 1];
         const barisNext = nextItem && nextItem.type === 'mapel' ? hitungBarisItem(nextItem) : 0;
 
