@@ -1305,98 +1305,130 @@ Object.assign(RaporPrinter, {
     return win;
   };
 })();
-// ================= ATUR HALAMAN CETAK RAPOR F4 FLEKSIBEL (ANTI TERPOTONG) =================
+// ================= ATUR HALAMAN CETAK RAPOR F4 FLEKSIBEL (ANTI TERPOTONG & ANTI TABRAK FOOTER) =================
 (function initCetakRaporFleksibelF4() {
   const CSS_FLEKSIBEL_F4 = `
     <style id="cssCetakRaporFleksibelF4">
       @page {
         size: 215mm 330mm;
-        margin: 12mm 14mm 14mm 14mm;
+        margin: 10mm 12mm 16mm 12mm;
       }
 
-      /* 1. Lepaskan kunci tinggi tetap (330mm) & overflow hidden agar konten panjang tidak terpotong */
-      .rapor-page,
-      .rapor-sheet,
-      .sheet-f4,
-      .page-f4,
-      .print-page,
-      [class*="rapor-page"],
-      [class*="sheet"] {
+      /* 1. Lepaskan semua kunci tinggi tetap pada lembar rapor & pembungkusnya */
+      html, body {
         height: auto !important;
-        max-height: none !important;
-        min-height: 0 !important;
         overflow: visible !important;
-        page-break-inside: auto !important;
-        break-inside: auto !important;
       }
 
-      /* 2. Paksa bagian Halaman 2 (Ekskul, Ketidakhadiran, Catatan, Tanda Tangan) selalu mulai di halaman baru setelah Tabel Nilai selesai */
-      .rapor-page + .rapor-page,
-      .rapor-sheet + .rapor-sheet,
-      .sheet-f4 + .sheet-f4,
-      .page-f4 + .page-f4,
-      .print-page + .print-page,
-      .page-break,
-      .hal-2-rapor {
-        page-break-before: always !important;
-        break-before: page !important;
+      div[class*="page"],
+      div[class*="sheet"],
+      div[class*="rapor"],
+      div[id*="page"],
+      div[id*="sheet"],
+      div[id*="rapor"] {
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        overflow: visible !important;
+        position: relative !important;
+        box-sizing: border-box !important;
       }
 
-      /* 3. Jaga agar tiap baris tabel (1 mata pelajaran) tidak terbelah di tengah kalimat saat pindah halaman */
+      /* 2. Ubah footer "NAMA | KELAS | Halaman 1" dari position:absolute/fixed menjadi aliran normal agar tidak tertabrak tabel */
+      [class*="footer"],
+      [id*="footer"],
+      .page-footer,
+      .rapor-footer {
+        position: relative !important;
+        bottom: auto !important;
+        left: auto !important;
+        right: auto !important;
+        margin-top: 10px !important;
+        padding-top: 4px !important;
+      }
+
+      /* 3. Atur tabel nilai agar tidak terpotong di tengah baris saat pindah halaman */
       table {
         page-break-inside: auto !important;
         break-inside: auto !important;
+        margin-bottom: 8px !important;
       }
       thead {
         display: table-header-group !important;
       }
-      tr {
+      tbody, tr {
         page-break-inside: avoid !important;
         break-inside: avoid !important;
       }
 
-      /* 4. Jaga blok Catatan Wali Kelas, Tanggapan Orang Tua, & Tanda Tangan tidak terpecah canggung */
-      .blok-catatan-wali-ortu-rapor,
-      .ttd-rapor,
-      .signature-block {
+      /* 4. Pastikan bagian lanjutan (B. Praktik Kerja Lapangan / C. Ekskul / TTD) mulai di halaman baru setelah tabel nilai selesai */
+      .pindah-halaman-rapor-lanjutan {
+        page-break-before: always !important;
+        break-before: page !important;
+        padding-top: 4mm !important;
+      }
+
+      .blok-catatan-wali-ortu-rapor {
         page-break-inside: avoid !important;
         break-inside: avoid !important;
       }
     </style>
   `;
 
-  function pasangStyleFleksibel(doc) {
-    if (!doc || !doc.head) return;
+  function rapikanAliranHalamanF4(doc) {
+    if (!doc || !doc.head || !doc.body) return;
+
     if (!doc.getElementById('cssCetakRaporFleksibelF4')) {
       doc.head.insertAdjacentHTML('beforeend', CSS_FLEKSIBEL_F4);
     }
 
-    // Hapus inline height/maxHeight/overflow:hidden jika diset langsung pada elemen pembungkus lembar
-    doc.querySelectorAll('[style*="330mm"], [style*="overflow: hidden"], [style*="overflow:hidden"]').forEach(el => {
-      if (el.tagName === 'BODY' || el.tagName === 'HTML') return;
-      el.style.setProperty('height', 'auto', 'important');
-      el.style.setProperty('max-height', 'none', 'important');
-      el.style.setProperty('overflow', 'visible', 'important');
+    // 1. Hapus inline height/maxHeight/overflow:hidden yang mengunci tinggi halaman
+    doc.querySelectorAll('div, section, main').forEach(el => {
+      const st = el.getAttribute('style') || '';
+      if (/height|overflow/i.test(st)) {
+        el.style.setProperty('height', 'auto', 'important');
+        el.style.setProperty('max-height', 'none', 'important');
+        el.style.setProperty('min-height', '0', 'important');
+        el.style.setProperty('overflow', 'visible', 'important');
+      }
+
+      // 2. Jika elemen footer berisi teks "Halaman 1" / "Halaman 2" dan memakai position:absolute/fixed, netralkan
+      const txt = (el.textContent || '').trim();
+      if (/Halaman\s*\d+/i.test(txt) && txt.length < 120) {
+        el.style.setProperty('position', 'relative', 'important');
+        el.style.setProperty('bottom', 'auto', 'important');
+        el.style.setProperty('margin-top', '10px', 'important');
+      }
+    });
+
+    // 3. Tandai bagian pembuka lembar kedua (yang memuat "B. Praktik Kerja Lapangan" atau "C. Ekstrakurikuler")
+    doc.querySelectorAll('div, section').forEach(el => {
+      const firstChildText = (el.firstElementChild?.textContent || '').trim();
+      if (/^(Nama\s+Peserta\s+Didik|B\.\s*Praktik\s+Kerja\s+Lapangan|C\.\s*Ekstrakurikuler)/i.test(firstChildText)) {
+        // Pastikan bukan blok identitas pertama di paling atas dokumen
+        const rectTop = el.offsetTop || 0;
+        if (rectTop > 300) {
+          el.classList.add('pindah-halaman-rapor-lanjutan');
+        }
+      }
     });
   }
 
-  // Terapkan pada dokumen pratinjau utama
-  const runMain = () => pasangStyleFleksibel(document);
+  const runMain = () => rapikanAliranHalamanF4(document);
   if (document.body) {
     new MutationObserver(runMain).observe(document.body, { childList: true, subtree: true });
   }
   window.addEventListener('DOMContentLoaded', runMain);
   runMain();
 
-  // Terapkan pada jendela cetak PDF (window.open)
   const _origOpen = window.open;
   window.open = function (...args) {
     const win = _origOpen.apply(this, args);
     if (win) {
-      [50, 150, 400, 800].forEach(delay => {
+      [50, 150, 400, 800, 1200].forEach(delay => {
         setTimeout(() => {
           try {
-            if (win.document) pasangStyleFleksibel(win.document);
+            if (win.document) rapikanAliranHalamanF4(win.document);
           } catch (e) {}
         }, delay);
       });
