@@ -717,14 +717,14 @@ const RaporPrinter = {
             <tr>
               <td style="width:38%; vertical-align:top;">
                 <br>
-                Orang Tua/Wali
+                Orang Tua/Wali,
                 <div style="height:70px;"></div>
                 ........................................
               </td>
               <td style="width:34%;"></td>
               <td style="width:32%; vertical-align:top;">
                 ${tglCetak}<br>
-                Wali Kelas
+                Wali Kelas,
                 <div style="height:70px;"></div>
                 <b style="font-size:${namaWalas.length > 32 ? '8.5pt' : namaWalas.length > 26 ? '9pt' : '10pt'}; white-space:nowrap;"><u>${namaWalas}</u></b><br>
                 NIP. ${nipWalas}
@@ -733,8 +733,8 @@ const RaporPrinter = {
             <tr>
               <td colspan="3" style="padding-top:10px;">
                 <div style="width:45%; margin-left:38%; text-align:left;">
-                  Mengetahui,<br>
-                  Plt. Kepala Sekolah
+                  Mengetahui:<br>
+                  Plt. Kepala Sekolah,
                   <div style="height:70px;"></div>
                   <b style="white-space:nowrap;"><u>${kepalaSekolah.nama}</u></b><br>
                   NIP. ${kepalaSekolah.nip}
