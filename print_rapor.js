@@ -653,6 +653,7 @@ const RaporPrinter = {
       `).join('');
 
     const catatanWaliTeks = (pelengkap?.catatan_wali || '').trim();
+    const kokurikulerTeks = (pelengkap?.kokurikuler || '').trim();
     const namaWalas = walasObj?.nama_wali_kelas || '........................................';
     const nipWalas = walasObj?.nip_wali_kelas || '-';
     const tglCetak = pelengkap?.tanggal_cetak || tglCetakDefault;
@@ -688,26 +689,42 @@ const RaporPrinter = {
             <tbody>${ekskulRows}</tbody>
           </table>
 
-          <div style="font-weight:bold; margin-top:7px; margin-bottom:2px;">D. Ketidakhadiran</div>
-          <table class="rapor-table" style="width: 48%;">
-            <tr><td style="width: 55%;">Sakit</td><td>: ${absAuto.sakit} hari</td></tr>
-            <tr><td>Izin</td><td>: ${absAuto.izin} hari</td></tr>
-            <tr><td>Tanpa Keterangan</td><td>: ${absAuto.alpa} hari</td></tr>
-          </table>
-
-          <div style="font-weight:bold; margin-top:7px; margin-bottom:2px;">E. Catatan Wali Kelas</div>
+          <div style="font-weight:bold; margin-top:7px; margin-bottom:2px;">D. Kokurikuler</div>
           <table class="rapor-table" style="width:100%;">
             <tr>
-              <td style="height:64px; min-height:64px; vertical-align:top; text-align:left; padding:5px 8px; line-height:1.35;">
-                ${catatanWaliTeks ? this.escapeHTML(catatanWaliTeks) : '&nbsp;'}
+              <td style="height:44px; min-height:44px; vertical-align:top; text-align:left; padding:5px 8px; line-height:1.35;">
+                ${kokurikulerTeks ? this.escapeHTML(kokurikulerTeks) : '&nbsp;'}
               </td>
             </tr>
           </table>
 
-          <div style="font-weight:bold; margin-top:7px; margin-bottom:2px;">F. Tanggapan Orang Tua/Wali</div>
+          <table style="width:100%; border-collapse:collapse; margin-top:7px; table-layout:fixed;">
+            <tr>
+              <td style="width:38%; vertical-align:top; padding-right:10px; padding-left:0; border:none;">
+                <div style="font-weight:bold; margin-bottom:2px;">E. Ketidakhadiran</div>
+                <table class="rapor-table" style="width:100%; margin:0;">
+                  <tr><td style="width:58%; height:24px;">Sakit</td><td>: ${absAuto.sakit} hari</td></tr>
+                  <tr><td style="height:24px;">Izin</td><td>: ${absAuto.izin} hari</td></tr>
+                  <tr><td style="height:24px;">Tanpa Keterangan</td><td>: ${absAuto.alpa} hari</td></tr>
+                </table>
+              </td>
+              <td style="width:62%; vertical-align:top; padding-left:4px; padding-right:0; border:none;">
+                <div style="font-weight:bold; margin-bottom:2px;">F. Catatan Wali Kelas</div>
+                <table class="rapor-table" style="width:100%; margin:0;">
+                  <tr>
+                    <td style="height:80px; min-height:80px; vertical-align:top; text-align:left; padding:5px 8px; line-height:1.35;">
+                      ${catatanWaliTeks ? this.escapeHTML(catatanWaliTeks) : '&nbsp;'}
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+
+          <div style="font-weight:bold; margin-top:7px; margin-bottom:2px;">G. Tanggapan Orang Tua/Wali</div>
           <table class="rapor-table" style="width:100%;">
             <tr>
-              <td style="height:62px; min-height:62px; vertical-align:top; text-align:left; padding:5px 8px;">
+              <td style="height:50px; min-height:50px; vertical-align:top; text-align:left; padding:5px 8px;">
                 &nbsp;
               </td>
             </tr>
