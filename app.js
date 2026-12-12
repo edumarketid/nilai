@@ -5038,11 +5038,12 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
 })();
 
 
-// ================= TAB 6 & LOGIN KOORDINATOR KOKURIKULER (KODE UTUH LENGKAP) =================
+// ================= TAB 6 & LOGIN KOORDINATOR KOKURIKULER (SUPER CEPAT & ANTI-HANG) =================
 (function initFiturKoordinatorKokurikuler() {
   let _clientCache = null;
   let _statusKoordinatorCache = null;
   let _sedangRenderAdmin = false;
+  let _sedangLogin = false;
 
   function getClient() {
     if (_clientCache) return _clientCache;
@@ -5061,6 +5062,15 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
       } catch (e) {}
     }
     return null;
+  }
+
+  function denganTimeout(promise, ms = 10000) {
+    return Promise.race([
+      promise,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Koneksi ke server Supabase melebihi batas waktu (10 detik). Periksa jaringan internet Anda.')), ms)
+      )
+    ]);
   }
 
   function formatNamaProper(nama) {
@@ -5088,8 +5098,41 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     return { tahunPelajaran, semester };
   }
 
+  // Ambil daftar guru lengkap (termasuk no_hp jika sudah ada di memori lokal / localStorage)
+  function ambilDaftarGuruMentahLokal() {
+    const hasil = [];
+    const kandidatObjek = [
+      typeof state !== 'undefined' ? state : null,
+      typeof appData !== 'undefined' ? appData : null,
+      typeof masterData !== 'undefined' ? masterData : null,
+      typeof dbCache !== 'undefined' ? dbCache : null,
+      window.state,
+      window.appData,
+      window.masterData
+    ].filter(Boolean);
+
+    kandidatObjek.forEach(obj => {
+      const listG = obj.guru || obj.listGuru || obj.dataGuru || obj.teachers || [];
+      if (Array.isArray(listG)) hasil.push(...listG);
+    });
+
+    if (hasil.length === 0) {
+      for (let i = 0; i < localStorage.length; i++) {
+        try {
+          const val = JSON.parse(localStorage.getItem(localStorage.key(i)));
+          if (Array.isArray(val) && val.length > 0 && (val[0].nama || val[0].nama_guru)) {
+            hasil.push(...val);
+          } else if (val && typeof val === 'object' && Array.isArray(val.guru)) {
+            hasil.push(...val.guru);
+          }
+        } catch (e) {}
+      }
+    }
+    return hasil;
+  }
+
   // =========================================================================
-  // 0. INTEGRASI OPSI LOGIN "Koordinator Kokurikuler" (AMAN & NON-DESTRUKTIF)
+  // 0. INTEGRASI OPSI LOGIN "Koordinator Kokurikuler" (CEPAT & NON-DESTRUKTIF)
   // =========================================================================
   function pasangOpsiLoginKoordinatorKokurikuler() {
     const selectPeran = Array.from(document.querySelectorAll('select')).find(sel =>
@@ -5131,6 +5174,8 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
       e.preventDefault();
       e.stopImmediatePropagation();
 
+      if (_sedangLogin) return;
+
       const client = getClient();
       if (!client) {
         alert('Koneksi ke server Supabase belum siap. Silakan muat ulang halaman.');
@@ -5159,6 +5204,7 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
 
       const btnSubmit = formLogin.querySelector('button[type="submit"], button');
       const teksAsliBtn = btnSubmit ? btnSubmit.textContent : '';
+      _sedangLogin = true;
       if (btnSubmit) {
         btnSubmit.disabled = true;
         btnSubmit.textContent = 'Memeriksa Akses...';
@@ -5166,18 +5212,48 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
 
       try {
         const { tahunPelajaran, semester } = getTahunSemester();
-        const { data: guruList, error: errGuru } = await client.from('guru').select('*');
-        if (errGuru) {
-          alert('Gagal memuat data guru: ' + errGuru.message);
-          return;
-        }
 
-        const guruCocok = (guruList || []).find(g => {
+        // 1. Cek memori lokal dulu sebelum ke server (instan 0ms jika sudah tersinkron)
+        let guruList = ambilDaftarGuruMentahLokal();
+        let guruCocok = guruList.find(g => {
           const daftarHp = [g.no_hp, g.hp, g.no_telp, g.telepon, g.whatsapp, g.wa]
             .map(normalisasiNoHp)
             .filter(Boolean);
           return daftarHp.includes(hpNorm);
         });
+
+        // 2. Jika belum ada di lokal, ambil hanya tabel guru & koordinator_kokurikuler secara paralel dengan timeout
+        const [resKoord, resGuru] = await denganTimeout(
+          Promise.all([
+            client
+              .from('koordinator_kokurikuler')
+              .select('id, guru_id, nama_guru, nip_guru, kelas_binaan')
+              .eq('tahun_pelajaran', tahunPelajaran)
+              .eq('semester', semester),
+            guruCocok
+              ? Promise.resolve({ data: [guruCocok], error: null })
+              : client.from('guru').select('*')
+          ]),
+          10000
+        );
+
+        if (resKoord.error) {
+          alert('Gagal memeriksa data Koordinator Kokurikuler: ' + resKoord.error.message);
+          return;
+        }
+        if (resGuru.error) {
+          alert('Gagal memuat data guru: ' + resGuru.error.message);
+          return;
+        }
+
+        if (!guruCocok) {
+          guruCocok = (resGuru.data || []).find(g => {
+            const daftarHp = [g.no_hp, g.hp, g.no_telp, g.telepon, g.whatsapp, g.wa]
+              .map(normalisasiNoHp)
+              .filter(Boolean);
+            return daftarHp.includes(hpNorm);
+          });
+        }
 
         if (!guruCocok) {
           alert(`Nomor HP "${rawHp}" tidak ditemukan pada data guru.`);
@@ -5191,23 +5267,12 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
           return;
         }
 
-        const { data: koordRows, error: errKoord } = await client
-          .from('koordinator_kokurikuler')
-          .select('*')
-          .eq('tahun_pelajaran', tahunPelajaran)
-          .eq('semester', semester);
-
-        if (errKoord) {
-          alert('Gagal memeriksa penetapan Koordinator Kokurikuler: ' + errKoord.message);
-          return;
-        }
-
         const gNip = String(guruCocok.nip || '').trim().toLowerCase();
         const gNama = String(guruCocok.nama || guruCocok.nama_guru || '').trim().toLowerCase();
         const gId = String(guruCocok.id || '').trim().toLowerCase();
         const gNamaDepan = gNama.split(',')[0].trim();
 
-        const aksesCocok = (koordRows || []).filter(r => {
+        const aksesCocok = (resKoord.data || []).filter(r => {
           const rNip = String(r.nip_guru || '').trim().toLowerCase();
           const rNama = String(r.nama_guru || '').trim().toLowerCase();
           const rGuruId = String(r.guru_id || '').trim().toLowerCase();
@@ -5236,7 +5301,10 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
         _statusKoordinatorCache = aksesCocok;
 
         bukaHalamanLoginKoordinatorKokurikuler(window._koordinatorKokurikulerSession, aksesCocok);
+      } catch (err) {
+        alert(err?.message || 'Terjadi kendala saat menghubungi server.');
       } finally {
+        _sedangLogin = false;
         if (btnSubmit) {
           btnSubmit.disabled = false;
           btnSubmit.textContent = teksAsliBtn;
@@ -5244,10 +5312,13 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
       }
     };
 
-    formLogin.addEventListener('submit', tanganiSubmitLoginKokurikuler, true);
-    const btnMasuk = formLogin.querySelector('button[type="submit"], button');
-    if (btnMasuk) {
-      btnMasuk.addEventListener('click', tanganiSubmitLoginKokurikuler, true);
+    if (formLogin.tagName === 'FORM') {
+      formLogin.addEventListener('submit', tanganiSubmitLoginKokurikuler, true);
+    } else {
+      const btnMasuk = formLogin.querySelector('button[type="submit"], button');
+      if (btnMasuk) {
+        btnMasuk.addEventListener('click', tanganiSubmitLoginKokurikuler, true);
+      }
     }
   }
 
@@ -5494,12 +5565,15 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     const { daftarGuru, daftarKelas } = ambilDataGuruDanKelasLokal();
 
     try {
-      const { data: koordinatorRows, error: errKoord } = await client
-        .from('koordinator_kokurikuler')
-        .select('*')
-        .eq('tahun_pelajaran', tahunPelajaran)
-        .eq('semester', semester)
-        .order('created_at', { ascending: true });
+      const { data: koordinatorRows, error: errKoord } = await denganTimeout(
+        client
+          .from('koordinator_kokurikuler')
+          .select('*')
+          .eq('tahun_pelajaran', tahunPelajaran)
+          .eq('semester', semester)
+          .order('created_at', { ascending: true }),
+        10000
+      );
 
       if (errKoord && /does not exist|relation/i.test(errKoord.message || '')) {
         kontainer.innerHTML = `
@@ -5642,6 +5716,8 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
           renderPanelAdminKokurikuler();
         });
       });
+    } catch (err) {
+      kontainer.innerHTML = `<div style="padding:14px;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;font-size:13px;">${err.message}</div>`;
     } finally {
       _sedangRenderAdmin = false;
     }
@@ -5885,10 +5961,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     pasangTabAdminKokurikuler();
   }
 
-  setInterval(sinkronkanUIKoordinatorKokurikuler, 600);
-  window.addEventListener('DOMContentLoaded', sinkronkanUIKoordinatorKokurikuler);
-  document.addEventListener('click', () => setTimeout(sinkronkanUIKoordinatorKokurikuler, 150));
-})();
   setInterval(sinkronkanUIKoordinatorKokurikuler, 600);
   window.addEventListener('DOMContentLoaded', sinkronkanUIKoordinatorKokurikuler);
   document.addEventListener('click', () => setTimeout(sinkronkanUIKoordinatorKokurikuler, 150));
