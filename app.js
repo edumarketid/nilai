@@ -5038,823 +5038,11 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
 })();
 
 
-// ================= TAB 6. KOORDINATOR KOKURIKULER (AMBIL DATA LANGSUNG DARI TAB 5 / MEMORI LOKAL) =================
+// ================= TAB 6 & LOGIN KOORDINATOR KOKURIKULER (KODE UTUH LENGKAP) =================
 (function initFiturKoordinatorKokurikuler() {
   let _clientCache = null;
   let _statusKoordinatorCache = null;
   let _sedangRenderAdmin = false;
-
-  function getClient() {
-    if (_clientCache) return _clientCache;
-    if (typeof db !== 'undefined' && db && typeof db.from === 'function') return (_clientCache = db);
-    if (typeof supabaseClient !== 'undefined' && supabaseClient && typeof supabaseClient.from === 'function') return (_clientCache = supabaseClient);
-    if (typeof sb !== 'undefined' && sb && typeof sb.from === 'function') return (_clientCache = sb);
-    if (typeof _supabase !== 'undefined' && _supabase && typeof _supabase.from === 'function') return (_clientCache = _supabase);
-    if (typeof supabase !== 'undefined' && supabase && typeof supabase.from === 'function') return (_clientCache = supabase);
-
-    for (const k of Object.keys(window)) {
-      try {
-        const v = window[k];
-        if (v && typeof v === 'object' && typeof v.from === 'function' && v.auth) {
-          return (_clientCache = v);
-        }
-      } catch (e) {}
-    }
-    return null;
-  }
-
-  function formatNamaProper(nama) {
-    return String(nama || '')
-      .trim()
-      .toLowerCase()
-      .replace(/\b\w/g, c => c.toUpperCase());
-  }
-
-  function getTahunSemester() {
-    const tahunPelajaran =
-      document.querySelector('select[id*="tahun" i]')?.value ||
-      (typeof APP_CONFIG !== 'undefined' && (APP_CONFIG.TAHUN_PELAJARAN || APP_CONFIG.tahun_pelajaran)) ||
-      '2026/2027';
-    const semester =
-      document.querySelector('select[id*="semester" i]')?.value ||
-      (typeof APP_CONFIG !== 'undefined' && (APP_CONFIG.SEMESTER || APP_CONFIG.semester)) ||
-      'Ganjil';
-    return { tahunPelajaran, semester };
-  }
-
-  function getUserLoginAktif() {
-    const kandidat = [window.currentUser, window.loggedInUser, window.userLogin, window.activeUser].filter(Boolean);
-    for (const u of kandidat) {
-      if (u && (u.nama || u.nama_guru || u.nip || u.username)) {
-        return {
-          id: String(u.id || u.guru_id || '').trim(),
-          nama: String(u.nama || u.nama_guru || '').trim(),
-          nip: String(u.nip || u.username || '').trim()
-        };
-      }
-    }
-    for (const storage of [localStorage, sessionStorage]) {
-      for (let i = 0; i < storage.length; i++) {
-        try {
-          const val = JSON.parse(storage.getItem(storage.key(i)));
-          if (val && typeof val === 'object' && (val.nama || val.nama_guru || val.nip)) {
-            return {
-              id: String(val.id || val.guru_id || '').trim(),
-              nama: String(val.nama || val.nama_guru || '').trim(),
-              nip: String(val.nip || val.username || '').trim()
-            };
-          }
-        } catch (e) {}
-      }
-    }
-    return {
-      id: '',
-      nama: document.querySelector('header')?.textContent || '',
-      nip: ''
-    };
-  }
-
-  // Ambil daftar guru & daftar kelas langsung dari memori lokal app.js / DOM Tab 5 (tanpa query server)
-  function ambilDataGuruDanKelasLokal() {
-    const mapGuru = new Map();
-    const setKelas = new Set();
-
-    // 1. Cek variabel global/state lokal yang sudah dimuat app.js saat sinkron awal
-    const kandidatObjek = [
-      typeof state !== 'undefined' ? state : null,
-      typeof appData !== 'undefined' ? appData : null,
-      typeof masterData !== 'undefined' ? masterData : null,
-      typeof dbCache !== 'undefined' ? dbCache : null,
-      window.state,
-      window.appData,
-      window.masterData
-    ].filter(Boolean);
-
-    kandidatObjek.forEach(obj => {
-      const listG = obj.guru || obj.listGuru || obj.dataGuru || obj.teachers || [];
-      if (Array.isArray(listG)) {
-        listG.forEach(g => {
-          const nama = String(g.nama || g.nama_guru || g.full_name || '').trim();
-          const nip = String(g.nip || '-').trim();
-          const id = String(g.id || g.nip || nama).trim();
-          if (nama && !mapGuru.has(nama.toLowerCase())) {
-            mapGuru.set(nama.toLowerCase(), { id, nama, nip });
-          }
-        });
-      }
-      const listK = obj.kelas || obj.listKelas || obj.rombel || [];
-      if (Array.isArray(listK)) {
-        listK.forEach(k => {
-          const namaK = typeof k === 'string' ? k : (k.nama_kelas || k.kelas || k.rombel || '');
-          if (namaK) setKelas.add(String(namaK).trim());
-        });
-      }
-      const listS = obj.siswa || obj.dataSiswa || obj.dapodikSiswa || [];
-      if (Array.isArray(listS)) {
-        listS.forEach(s => {
-          const k = s.kelas || s.rombel || '';
-          if (k) setKelas.add(String(k).trim());
-        });
-      }
-      const listN = obj.nilai || obj.raporNilai || [];
-      if (Array.isArray(listN)) {
-        listN.forEach(n => {
-          if (n.kelas) setKelas.add(String(n.kelas).trim());
-        });
-      }
-    });
-
-    // 2. Ekstrak langsung dari elemen <select> dan checkbox kelas di Tab 5 (Pembina Ekstrakurikuler) & Tab 1 (Penetapan Wali Kelas)
-    const panelPembina = Array.from(document.querySelectorAll('section, div[id^="tab-"], main > div')).find(el =>
-      /Penetapan\s+Pembina\s+Ekstrakurikuler/i.test(el.textContent || '')
-    );
-
-    const ruangSumber = panelPembina || document;
-
-    // Salin daftar guru dari dropdown pembina di Tab 5 (atau dropdown wali kelas di Tab 1)
-    ruangSumber.querySelectorAll('select').forEach(sel => {
-      Array.from(sel.options || []).forEach(opt => {
-        const val = String(opt.value || '').trim();
-        const teks = String(opt.textContent || '').trim();
-        if (!val || /^(--|pilih|semua)/i.test(teks)) return;
-        // Abaikan jika isinya nama kelas (misal X TKJ 1, XI APPL, XII TKR)
-        if (/^(X|XI|XII|10|11|12)\s+[A-Z]/i.test(teks)) {
-          setKelas.add(teks);
-          return;
-        }
-        // Pisahkan nama & NIP bila formatnya "Nama Guru (NIP. 198...)" atau "Nama Guru - 198..."
-        let nama = teks;
-        let nip = '-';
-        const mNip = teks.match(/\(?(?:NIP\.?\s*)?(\d{8,18})\)?/i);
-        if (mNip) {
-          nip = mNip[1];
-          nama = teks.replace(mNip[0], '').replace(/[\(\)\-–]+$/g, '').trim();
-        }
-        if (nama.length >= 3 && !mapGuru.has(nama.toLowerCase())) {
-          mapGuru.set(nama.toLowerCase(), { id: val, nama, nip });
-        }
-      });
-    });
-
-    // Salin daftar kelas dari checkbox / label kelas di Tab 5 (Pembina Ekstrakurikuler) atau seluruh dropdown kelas di halaman Admin
-    (panelPembina || document).querySelectorAll('input[type="checkbox"]').forEach(cb => {
-      const labelTeks = (cb.closest('label')?.textContent || cb.parentElement?.textContent || cb.value || '').trim();
-      if (/^(X|XI|XII|10|11|12)\s+[A-Z0-9]/i.test(labelTeks)) {
-        setKelas.add(labelTeks);
-      }
-    });
-
-    document.querySelectorAll('select option').forEach(opt => {
-      const t = String(opt.textContent || opt.value || '').trim();
-      if (/^(X|XI|XII|10|11|12)\s+[A-Z0-9]/i.test(t) && t.length <= 25) {
-        setKelas.add(t);
-      }
-    });
-
-    const daftarGuru = Array.from(mapGuru.values()).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
-    const daftarKelas = Array.from(setKelas).sort();
-    return { daftarGuru, daftarKelas };
-  }
-
-  // =========================================================================
-  // 1. PASANG TAB "6. Koordinator Kokurikuler" DI SISI ADMIN KURIKULUM
-  // =========================================================================
-  function pasangTabAdminKokurikuler() {
-    const semuaEl = document.querySelectorAll('button, a, div, span, li');
-    let tombolTab5 = null;
-    for (const el of semuaEl) {
-      if (el.children.length > 2) continue;
-      if (el.offsetParent === null) continue;
-      const t = (el.textContent || '').trim();
-      if (/^5\.\s*Pembina\s+Ekstrakurikuler$/i.test(t)) {
-        tombolTab5 = el;
-        break;
-      }
-    }
-    if (!tombolTab5) return;
-
-    const wadahNav = tombolTab5.parentElement;
-    if (!wadahNav) return;
-
-    if (!document.getElementById('btnTabAdminKokurikuler')) {
-      const tombolTab6 = document.createElement(tombolTab5.tagName.toLowerCase());
-      tombolTab6.id = 'btnTabAdminKokurikuler';
-      if (tombolTab6.tagName === 'BUTTON') tombolTab6.type = 'button';
-      tombolTab6.textContent = '6. Koordinator Kokurikuler';
-
-      const contohNonAktif = Array.from(wadahNav.children).find(el =>
-        /^1\.\s*Penetapan\s+Wali\s+Kelas$/i.test((el.textContent || '').trim())
-      );
-      tombolTab6.className = contohNonAktif ? contohNonAktif.className : tombolTab5.className;
-      tombolTab6.style.cursor = 'pointer';
-      wadahNav.appendChild(tombolTab6);
-
-      const panelTab5 = Array.from(document.querySelectorAll('section, div[id^="tab-"], main > div')).find(el =>
-        /Penetapan\s+Pembina\s+Ekstrakurikuler/i.test(el.textContent || '') && el.textContent.length < 15000
-      );
-      const wadahKonten = panelTab5?.parentElement || document.querySelector('main') || wadahNav.parentElement;
-
-      let panelTab6 = document.getElementById('tab-admin-kokurikuler');
-      if (!panelTab6 && wadahKonten) {
-        panelTab6 = document.createElement('div');
-        panelTab6.id = 'tab-admin-kokurikuler';
-        panelTab6.style.display = 'none';
-        panelTab6.className = panelTab5 ? panelTab5.className : 'max-w-7xl mx-auto px-4 py-6';
-        panelTab6.innerHTML = `<div id="panelAdminKoordinatorKokurikuler"></div>`;
-        wadahKonten.appendChild(panelTab6);
-      }
-
-      tombolTab6.addEventListener('click', () => {
-        Array.from(wadahNav.children).forEach(btn => {
-          if (btn === tombolTab6) {
-            btn.style.backgroundColor = '#2563eb';
-            btn.style.color = '#ffffff';
-          } else {
-            if (contohNonAktif) btn.className = contohNonAktif.className;
-            btn.style.backgroundColor = '';
-            btn.style.color = '';
-          }
-        });
-
-        if (wadahKonten) {
-          Array.from(wadahKonten.children).forEach(anak => {
-            if (anak.id !== 'tab-admin-kokurikuler') {
-              anak.dataset.prevDisplay = anak.style.display || '';
-              anak.style.display = 'none';
-            }
-          });
-        }
-
-        const p6 = document.getElementById('tab-admin-kokurikuler');
-        if (p6) p6.style.display = 'block';
-        renderPanelAdminKokurikuler();
-      });
-
-      Array.from(wadahNav.children).forEach(btnLain => {
-        if (btnLain === tombolTab6) return;
-        btnLain.addEventListener('click', () => {
-          const p6 = document.getElementById('tab-admin-kokurikuler');
-          if (p6) p6.style.display = 'none';
-          tombolTab6.style.backgroundColor = '';
-          tombolTab6.style.color = '';
-
-          if (wadahKonten) {
-            Array.from(wadahKonten.children).forEach(anak => {
-              if (anak.id !== 'tab-admin-kokurikuler' && anak.style.display === 'none') {
-                anak.style.display = anak.dataset.prevDisplay || '';
-              }
-            });
-          }
-        });
-      });
-    }
-  }
-
-  async function renderPanelAdminKokurikuler() {
-    const kontainer = document.getElementById('panelAdminKoordinatorKokurikuler');
-    const client = getClient();
-    if (!kontainer || !client || _sedangRenderAdmin) return;
-    _sedangRenderAdmin = true;
-
-    const { tahunPelajaran, semester } = getTahunSemester();
-    // Ambil daftar guru & daftar kelas langsung secara lokal tanpa query ekstra ke server!
-    const { daftarGuru, daftarKelas } = ambilDataGuruDanKelasLokal();
-
-    try {
-      const { data: koordinatorRows, error: errKoord } = await client
-        .from('koordinator_kokurikuler')
-        .select('*')
-        .eq('tahun_pelajaran', tahunPelajaran)
-        .eq('semester', semester)
-        .order('created_at', { ascending: true });
-
-      if (errKoord && /does not exist|relation/i.test(errKoord.message || '')) {
-        kontainer.innerHTML = `
-          <div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:12px;padding:16px;font-size:13.5px;color:#92400e;">
-            <b>⚠️ Tabel <code>koordinator_kokurikuler</code> belum dibuat di Supabase.</b><br>
-            Silakan jalankan skrip SQL pembuatan tabel <code>koordinator_kokurikuler</code> di SQL Editor Supabase terlebih dahulu.
-          </div>
-        `;
-        return;
-      }
-
-      const opsiGuruHTML = daftarGuru.map(g =>
-        `<option value="${g.id}" data-nama="${g.nama}" data-nip="${g.nip}">${g.nama}${g.nip && g.nip !== '-' ? ` (NIP. ${g.nip})` : ''}</option>`
-      ).join('');
-
-      const checkboxKelasHTML = daftarKelas.map(k => `
-        <label style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;cursor:pointer;">
-          <input type="checkbox" class="cb-kelas-kokurikuler" value="${k}" checked />
-          <span>${k}</span>
-        </label>
-      `).join('');
-
-      const listAktifHTML = (koordinatorRows || []).map((item, idx) => `
-        <tr>
-          <td style="padding:8px;border:1px solid #cbd5e1;text-align:center;">${idx + 1}</td>
-          <td style="padding:8px;border:1px solid #cbd5e1;font-weight:600;color:#0f172a;">${item.nama_guru}</td>
-          <td style="padding:8px;border:1px solid #cbd5e1;text-align:center;">${item.nip_guru || '-'}</td>
-          <td style="padding:8px;border:1px solid #cbd5e1;">
-            <span style="background:#e0f2fe;color:#0369a1;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;">
-              ${item.kelas_binaan === 'SEMUA' ? 'Semua Kelas' : item.kelas_binaan}
-            </span>
-          </td>
-          <td style="padding:8px;border:1px solid #cbd5e1;text-align:center;">
-            <button type="button" class="btn-hapus-koord-kokurikuler" data-id="${item.id}" style="padding:5px 12px;background:#dc2626;color:#fff;border:none;border-radius:6px;font-size:12px;cursor:pointer;">Hapus</button>
-          </td>
-        </tr>
-      `).join('');
-
-      kontainer.innerHTML = `
-        <div style="background:#ffffff;border:1px solid #cbd5e1;border-radius:12px;padding:20px;box-shadow:0 2px 6px rgba(15,23,42,0.05);">
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;">
-            <div>
-              <div style="font-size:16px;font-weight:700;color:#0f172a;">Penetapan Koordinator Kokurikuler & Kelas Binaan</div>
-              <div style="font-size:13px;color:#475569;">Pilih guru koordinator dan centang kelas yang menjadi binaannya (${tahunPelajaran} • ${semester}).</div>
-            </div>
-            <button type="button" id="btnSimpanKoordinatorKokurikuler" style="padding:9px 16px;background:#0f766e;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">
-              Simpan Penetapan Koordinator ke Server
-            </button>
-          </div>
-
-          <div style="background:#f8fafc;padding:14px;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:16px;">
-            <div style="margin-bottom:12px;">
-              <label style="display:block;font-size:12.5px;font-weight:600;color:#334155;margin-bottom:5px;">Pilih Guru Koordinator Kokurikuler</label>
-              <select id="selGuruKoordinatorKokurikuler" style="width:100%;max-width:450px;padding:8px 10px;border:1px solid #94a3b8;border-radius:8px;font-size:13px;background:#fff;">
-                <option value="">-- Pilih Guru (${daftarGuru.length} Guru Tersedia) --</option>
-                ${opsiGuruHTML}
-              </select>
-            </div>
-
-            <div>
-              <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
-                <span style="font-size:12.5px;font-weight:600;color:#334155;">Centang Kelas Binaan (${daftarKelas.length} Kelas):</span>
-                <button type="button" id="btnCentangSemuaKelasKokurikuler" style="font-size:11.5px;color:#0284c7;background:none;border:none;cursor:pointer;text-decoration:underline;">Centang Semua</button>
-                <button type="button" id="btnHapusCentangKelasKokurikuler" style="font-size:11.5px;color:#64748b;background:none;border:none;cursor:pointer;text-decoration:underline;">Kosongkan</button>
-              </div>
-              <div style="display:flex;flex-wrap:wrap;gap:8px;">
-                ${checkboxKelasHTML || '<span style="font-size:12.5px;color:#64748b;">Klik tab 5. Pembina Ekstrakurikuler sekali jika daftar kelas belum tampil.</span>'}
-              </div>
-            </div>
-          </div>
-
-          <div style="overflow-x:auto;">
-            <table style="width:100%;border-collapse:collapse;font-size:13px;">
-              <thead>
-                <tr style="background:#e2e8f0;color:#0f172a;">
-                  <th style="padding:8px;border:1px solid #cbd5e1;width:45px;">No</th>
-                  <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Nama Koordinator Kokurikuler</th>
-                  <th style="padding:8px;border:1px solid #cbd5e1;">NIP</th>
-                  <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Kelas Binaan</th>
-                  <th style="padding:8px;border:1px solid #cbd5e1;width:95px;">Aksi</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${listAktifHTML || '<tr><td colspan="5" style="padding:14px;text-align:center;color:#64748b;">Belum ada guru yang ditetapkan sebagai Koordinator Kokurikuler.</td></tr>'}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      `;
-
-      document.getElementById('btnCentangSemuaKelasKokurikuler')?.addEventListener('click', () => {
-        kontainer.querySelectorAll('.cb-kelas-kokurikuler').forEach(cb => { cb.checked = true; });
-      });
-
-      document.getElementById('btnHapusCentangKelasKokurikuler')?.addEventListener('click', () => {
-        kontainer.querySelectorAll('.cb-kelas-kokurikuler').forEach(cb => { cb.checked = false; });
-      });
-
-      document.getElementById('btnSimpanKoordinatorKokurikuler')?.addEventListener('click', async () => {
-        const selGuru = document.getElementById('selGuruKoordinatorKokurikuler');
-        const opt = selGuru?.selectedOptions?.[0];
-        if (!selGuru?.value || !opt) {
-          alert('Silakan pilih guru koordinator terlebih dahulu.');
-          return;
-        }
-        const kelasTercentang = Array.from(kontainer.querySelectorAll('.cb-kelas-kokurikuler:checked')).map(cb => cb.value);
-        if (daftarKelas.length > 0 && kelasTercentang.length === 0) {
-          alert('Silakan centang minimal satu kelas binaan.');
-          return;
-        }
-        const nilaiKelasBinaan = (daftarKelas.length > 0 && kelasTercentang.length === daftarKelas.length)
-          ? 'SEMUA'
-          : (kelasTercentang.join(', ') || 'SEMUA');
-
-        const { error } = await client.from('koordinator_kokurikuler').insert({
-          tahun_pelajaran: tahunPelajaran,
-          semester: semester,
-          guru_id: selGuru.value,
-          nama_guru: opt.dataset.nama || opt.textContent.trim(),
-          nip_guru: opt.dataset.nip || '-',
-          kelas_binaan: nilaiKelasBinaan
-        });
-        if (error) {
-          alert('Gagal menetapkan koordinator: ' + error.message);
-          return;
-        }
-        _statusKoordinatorCache = null;
-        renderPanelAdminKokurikuler();
-      });
-
-      kontainer.querySelectorAll('.btn-hapus-koord-kokurikuler').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          if (!confirm('Hapus penetapan Koordinator Kokurikuler ini?')) return;
-          const { error } = await client.from('koordinator_kokurikuler').delete().eq('id', btn.dataset.id);
-          if (error) {
-            alert('Gagal menghapus: ' + error.message);
-            return;
-          }
-          _statusKoordinatorCache = null;
-          renderPanelAdminKokurikuler();
-        });
-      });
-    } finally {
-      _sedangRenderAdmin = false;
-    }
-  }
-
-  // =========================================================================
-  // 2. PANEL INPUT CAPAIAN KOKURIKULER BAGI GURU KOORDINATOR YANG DITETAPKAN
-  // =========================================================================
-  function buatTemplateKokurikuler(namaSiswa, temaKegiatan) {
-    const nama = formatNamaProper(namaSiswa) || 'Peserta Didik';
-    const tema = (temaKegiatan || '').trim();
-    if (tema) {
-      return `${nama} menunjukkan partisipasi aktif, kolaborasi yang baik, serta kemandirian dalam melaksanakan kegiatan kokurikuler bertema "${tema}" sepanjang semester ini.`;
-    }
-    return `${nama} menunjukkan antusiasme, kerja sama tim, dan tanggung jawab yang baik dalam mengikuti seluruh rangkaian kegiatan kokurikuler di sekolah pada semester ini.`;
-  }
-
-  async function cekStatusKoordinatorUser() {
-    const client = getClient();
-    if (!client) return [];
-    const { tahunPelajaran, semester } = getTahunSemester();
-    const user = getUserLoginAktif();
-
-    const { data: rows } = await client
-      .from('koordinator_kokurikuler')
-      .select('*')
-      .eq('tahun_pelajaran', tahunPelajaran)
-      .eq('semester', semester);
-
-    if (!rows || !rows.length) return [];
-
-    return rows.filter(r => {
-      if (user.nip && r.nip_guru && user.nip === r.nip_guru) return true;
-      if (user.id && r.guru_id && user.id === r.guru_id) return true;
-      if (user.nama && r.nama_guru) {
-        const namaBersih = r.nama_guru.split(',')[0].trim().toLowerCase();
-        if (namaBersih.length >= 4 && user.nama.toLowerCase().includes(namaBersih)) return true;
-      }
-      return false;
-    });
-  }
-
-  async function renderWorkspaceInputKokurikuler(aksesList, kelasTerpilih) {
-    const kontainer = document.getElementById('workspaceInputKokurikuler');
-    const client = getClient();
-    if (!kontainer || !client) return;
-
-    const { tahunPelajaran, semester } = getTahunSemester();
-    const { daftarKelas: kelasLokal } = ambilDataGuruDanKelasLokal();
-    const adaSemua = aksesList.some(a => a.kelas_binaan === 'SEMUA');
-
-    let daftarKelas = [];
-    if (adaSemua) {
-      daftarKelas = kelasLokal;
-    } else {
-      const setK = new Set();
-      aksesList.forEach(a => {
-        String(a.kelas_binaan || '').split(',').map(x => x.trim()).filter(Boolean).forEach(k => setK.add(k));
-      });
-      daftarKelas = Array.from(setK).sort();
-    }
-
-    const kelasAktif = kelasTerpilih && daftarKelas.includes(kelasTerpilih) ? kelasTerpilih : (daftarKelas[0] || '');
-    if (!kelasAktif) {
-      kontainer.innerHTML = `<div style="padding:14px;color:#475569;font-size:13px;">Belum ada data kelas tersedia pada ${tahunPelajaran} (${semester}).</div>`;
-      return;
-    }
-
-    kontainer.innerHTML = `<div style="padding:14px;color:#475569;font-size:13px;">Memuat daftar siswa kelas <b>${kelasAktif}</b>...</div>`;
-
-    let siswaArr = [];
-    const { data: masterSiswa } = await client
-      .from('siswa')
-      .select('nisn, nama, kelas')
-      .eq('kelas', kelasAktif)
-      .order('nama', { ascending: true });
-
-    if (masterSiswa && masterSiswa.length > 0) {
-      siswaArr = masterSiswa.map(s => ({
-        nisn: String(s.nisn || '').trim(),
-        nama: String(s.nama || '').trim()
-      }));
-    } else {
-      const { data: nilaiRows } = await client
-        .from('rapor_nilai')
-        .select('nisn, nama_siswa')
-        .eq('kelas', kelasAktif)
-        .eq('tahun_pelajaran', tahunPelajaran)
-        .eq('semester', semester);
-      const mapUnik = new Map();
-      (nilaiRows || []).forEach(n => {
-        const k = String(n.nisn || '').trim();
-        if (k && !mapUnik.has(k)) mapUnik.set(k, { nisn: k, nama: String(n.nama_siswa || '').trim() });
-      });
-      siswaArr = Array.from(mapUnik.values()).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
-    }
-
-    const { data: pelengkapRows } = await client
-      .from('rapor_pelengkap')
-      .select('*')
-      .eq('kelas', kelasAktif)
-      .eq('tahun_pelajaran', tahunPelajaran)
-      .eq('semester', semester);
-
-    const mapPelengkap = {};
-    (pelengkapRows || []).forEach(p => {
-      mapPelengkap[String(p.nisn || '').trim()] = p;
-    });
-
-    const opsiKelasHTML = daftarKelas.map(k =>
-      `<option value="${k}" ${k === kelasAktif ? 'selected' : ''}>${k}</option>`
-    ).join('');
-
-    const rowsHTML = siswaArr.map((s, idx) => {
-      const isiSaatIni = mapPelengkap[s.nisn]?.kokurikuler || '';
-      return `
-        <tr data-nisn="${s.nisn}" data-nama="${s.nama}">
-          <td style="padding:8px;border:1px solid #cbd5e1;text-align:center;vertical-align:top;">${idx + 1}</td>
-          <td style="padding:8px;border:1px solid #cbd5e1;vertical-align:top;min-width:180px;">
-            <div style="font-weight:600;color:#0f172a;">${formatNamaProper(s.nama)}</div>
-            <div style="font-size:11px;color:#64748b;">NISN: ${s.nisn || '-'}</div>
-          </td>
-          <td style="padding:8px;border:1px solid #cbd5e1;vertical-align:top;">
-            <textarea class="input-kokurikuler-siswa" rows="2" style="width:100%;padding:6px 8px;border:1px solid #94a3b8;border-radius:6px;font-size:12.5px;line-height:1.45;resize:vertical;" placeholder="Tulis capaian kegiatan kokurikuler peserta didik...">${isiSaatIni}</textarea>
-          </td>
-          <td style="padding:8px;border:1px solid #cbd5e1;text-align:center;vertical-align:top;width:135px;">
-            <button type="button" class="btn-auto-kokurikuler-satu" style="width:100%;margin-bottom:5px;padding:5px 8px;background:#0284c7;color:#fff;border:none;border-radius:6px;font-size:11.5px;cursor:pointer;">✨ Isi Template</button>
-            <button type="button" class="btn-simpan-kokurikuler-satu" style="width:100%;padding:5px 8px;background:#16a34a;color:#fff;border:none;border-radius:6px;font-size:11.5px;cursor:pointer;">💾 Simpan</button>
-          </td>
-        </tr>
-      `;
-    }).join('');
-
-    kontainer.innerHTML = `
-      <div style="background:#ffffff;border:1px solid #cbd5e1;border-radius:12px;padding:16px;box-shadow:0 2px 6px rgba(15,23,42,0.06);">
-        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:12px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:8px;margin-bottom:12px;">
-          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-            <b style="font-size:14px;color:#115e59;">🎯 Input Capaian Kokurikuler (D. Rapor)</b>
-            <select id="selKelasInputKokurikuler" style="padding:5px 10px;border:1px solid #5eead4;border-radius:6px;font-weight:700;font-size:13px;background:#fff;color:#0f172a;">
-              ${opsiKelasHTML}
-            </select>
-            <span style="font-size:12px;color:#0f766e;">(${siswaArr.length} Siswa • ${tahunPelajaran} ${semester})</span>
-          </div>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;">
-            <button type="button" id="btnAutoSemuaKokurikuler" style="padding:7px 12px;background:#0369a1;color:#fff;border:none;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">✨ Isi Otomatis Semua Siswa</button>
-            <button type="button" id="btnSimpanSemuaKokurikuler" style="padding:7px 12px;background:#0f766e;color:#fff;border:none;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">💾 Simpan Semua ke Rapor</button>
-          </div>
-        </div>
-
-        <div style="margin-bottom:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-          <label style="font-size:12.5px;font-weight:600;color:#334155;">Tema / Judul Kegiatan Kokurikuler (Opsional untuk Template):</label>
-          <input type="text" id="inputTemaKokurikulerKelas" placeholder="Contoh: Penguatan Karakter Kebinekaan & Budaya Kerja Industri" style="flex:1;min-width:260px;padding:6px 10px;border:1px solid #94a3b8;border-radius:6px;font-size:12.5px;" />
-        </div>
-
-        <div style="overflow-x:auto;">
-          <table style="width:100%;border-collapse:collapse;font-size:13px;background:#fff;">
-            <thead>
-              <tr style="background:#e2e8f0;color:#0f172a;">
-                <th style="padding:8px;border:1px solid #cbd5e1;width:40px;">No</th>
-                <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Nama Peserta Didik</th>
-                <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Deskripsi Kokurikuler (Tampil pada Bagian D. Kokurikuler Rapor)</th>
-                <th style="padding:8px;border:1px solid #cbd5e1;width:135px;">Aksi</th>
-              </tr>
-            </thead>
-            <tbody>${rowsHTML || '<tr><td colspan="4" style="padding:12px;text-align:center;color:#64748b;">Tidak ada siswa di kelas ini.</td></tr>'}</tbody>
-          </table>
-        </div>
-      </div>
-    `;
-
-    document.getElementById('selKelasInputKokurikuler')?.addEventListener('change', (e) => {
-      renderWorkspaceInputKokurikuler(aksesList, e.target.value);
-    });
-
-    kontainer.querySelectorAll('.btn-auto-kokurikuler-satu').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const tr = btn.closest('tr');
-        const tema = document.getElementById('inputTemaKokurikulerKelas')?.value || '';
-        tr.querySelector('.input-kokurikuler-siswa').value = buatTemplateKokurikuler(tr.dataset.nama, tema);
-      });
-    });
-
-    kontainer.querySelectorAll('.btn-simpan-kokurikuler-satu').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const tr = btn.closest('tr');
-        const nisn = tr.dataset.nisn;
-        const teks = tr.querySelector('.input-kokurikuler-siswa').value.trim();
-        const existing = mapPelengkap[nisn] || {};
-        btn.disabled = true;
-        btn.textContent = 'Menyimpan...';
-        try {
-          const { error } = await client.from('rapor_pelengkap').upsert({
-            ...existing,
-            tahun_pelajaran: tahunPelajaran,
-            semester: semester,
-            kelas: kelasAktif,
-            nisn: nisn,
-            kokurikuler: teks,
-            updated_at: new Date().toISOString()
-          }, { onConflict: 'tahun_pelajaran,semester,kelas,nisn' });
-          if (error) throw error;
-          mapPelengkap[nisn] = { ...existing, kokurikuler: teks };
-          btn.textContent = '✅ Tersimpan';
-          setTimeout(() => { btn.textContent = '💾 Simpan'; btn.disabled = false; }, 1500);
-        } catch (err) {
-          alert('Gagal menyimpan kokurikuler: ' + err.message);
-          btn.textContent = '💾 Simpan';
-          btn.disabled = false;
-        }
-      });
-    });
-
-    document.getElementById('btnAutoSemuaKokurikuler')?.addEventListener('click', () => {
-      const tema = document.getElementById('inputTemaKokurikulerKelas')?.value || '';
-      kontainer.querySelectorAll('tbody tr[data-nisn]').forEach(tr => {
-        tr.querySelector('.input-kokurikuler-siswa').value = buatTemplateKokurikuler(tr.dataset.nama, tema);
-      });
-    });
-
-    document.getElementById('btnSimpanSemuaKokurikuler')?.addEventListener('click', async (e) => {
-      const btnAll = e.currentTarget;
-      const payload = [];
-      kontainer.querySelectorAll('tbody tr[data-nisn]').forEach(tr => {
-        const nisn = tr.dataset.nisn;
-        const existing = mapPelengkap[nisn] || {};
-        payload.push({
-          ...existing,
-          tahun_pelajaran: tahunPelajaran,
-          semester: semester,
-          kelas: kelasAktif,
-          nisn: nisn,
-          kokurikuler: tr.querySelector('.input-kokurikuler-siswa').value.trim(),
-          updated_at: new Date().toISOString()
-        });
-      });
-      btnAll.disabled = true;
-      btnAll.textContent = 'Menyimpan Semua...';
-      try {
-        const { error } = await client.from('rapor_pelengkap').upsert(payload, {
-          onConflict: 'tahun_pelajaran,semester,kelas,nisn'
-        });
-        if (error) throw error;
-        btnAll.textContent = '✅ Semua Tersimpan';
-        setTimeout(() => { btnAll.textContent = '💾 Simpan Semua ke Rapor'; btnAll.disabled = false; }, 1800);
-      } catch (err) {
-        alert('Gagal menyimpan semua kokurikuler: ' + err.message);
-        btnAll.textContent = '💾 Simpan Semua ke Rapor';
-        btnAll.disabled = false;
-      }
-    });
-  }
-
-  async function sinkronkanUIKoordinatorKokurikuler() {
-    pasangTabAdminKokurikuler();
-
-    const inputPass = document.querySelector('input[type="password"]');
-    if (inputPass && inputPass.offsetParent !== null) return;
-
-    if (_statusKoordinatorCache === null) {
-      _statusKoordinatorCache = await cekStatusKoordinatorUser();
-    }
-
-    if (_statusKoordinatorCache && _statusKoordinatorCache.length > 0 && !document.getElementById('btnTabAdminKokurikuler')) {
-      const tombolNav = Array.from(document.querySelectorAll('button, a, div, span')).find(b =>
-        b.children.length <= 2 && b.offsetParent !== null && /^(Input\s+Nilai|Wali\s+Kelas|Pembina)/i.test((b.textContent || '').trim())
-      );
-      const wadahNav = tombolNav?.parentElement || document.querySelector('nav');
-      if (wadahNav && !document.getElementById('btnTabGuruKokurikuler')) {
-        const btnGuru = document.createElement(tombolNav ? tombolNav.tagName.toLowerCase() : 'button');
-        btnGuru.id = 'btnTabGuruKokurikuler';
-        if (btnGuru.tagName === 'BUTTON') btnGuru.type = 'button';
-        btnGuru.textContent = 'Koordinator Kokurikuler';
-        btnGuru.className = tombolNav ? tombolNav.className : '';
-        btnGuru.style.cursor = 'pointer';
-        wadahNav.appendChild(btnGuru);
-
-        let secGuru = document.getElementById('tab-guru-kokurikuler');
-        if (!secGuru) {
-          secGuru = document.createElement('div');
-          secGuru.id = 'tab-guru-kokurikuler';
-          secGuru.style.display = 'none';
-          secGuru.className = 'max-w-7xl mx-auto px-4 py-6';
-          secGuru.innerHTML = `<div id="workspaceInputKokurikuler"></div>`;
-          (document.querySelector('main') || document.body).appendChild(secGuru);
-        }
-
-        btnGuru.addEventListener('click', () => {
-          const mainContainer = document.querySelector('main') || wadahNav.parentElement;
-          Array.from(mainContainer.children).forEach(s => {
-            if (s.id !== 'tab-guru-kokurikuler') s.style.display = 'none';
-          });
-          secGuru.style.display = 'block';
-          renderWorkspaceInputKokurikuler(_statusKoordinatorCache);
-        });
-      }
-    }
-  }
-
-  setInterval(sinkronkanUIKoordinatorKokurikuler, 600);
-  window.addEventListener('DOMContentLoaded', sinkronkanUIKoordinatorKokurikuler);
-  document.addEventListener('click', () => setTimeout(sinkronkanUIKoordinatorKokurikuler, 150));
-})();
-// ================= TAB 6 & LOGIN KOORDINATOR KOKURIKULER (AMAN DARI app.js ASLI) =================
-(function initFiturKoordinatorKokurikuler() {
-  let _clientCache = null;
-  let _statusKoordinatorCache = null;
-  let _sedangRenderAdmin = false;
-
-  function getClient() {
-    if (_clientCache) return _clientCache;
-    if (typeof db !== 'undefined' && db && typeof db.from === 'function') return (_clientCache = db);
-    if (typeof supabaseClient !== 'undefined' && supabaseClient && typeof supabaseClient.from === 'function') return (_clientCache = supabaseClient);
-    if (typeof sb !== 'undefined' && sb && typeof sb.from === 'function') return (_clientCache = sb);
-    if (typeof _supabase !== 'undefined' && _supabase && typeof _supabase.from === 'function') return (_clientCache = _supabase);
-    if (typeof supabase !== 'undefined' && supabase && typeof supabase.from === 'function') return (_clientCache = supabase);
-
-    for (const k of Object.keys(window)) {
-      try {
-        const v = window[k];
-        if (v && typeof v === 'object' && typeof v.from === 'function' && v.auth) {
-          return (_clientCache = v);
-        }
-      } catch (e) {}
-    }
-    return null;
-  }
-
-  function formatNamaProper(nama) {
-    return String(nama || '')
-      .trim()
-      .toLowerCase()
-      .replace(/\b\w/g, c => c.toUpperCase());
-  }
-
-  function getTahunSemester() {
-    const tahunPelajaran =
-      document.querySelector('select[id*="tahun" i]')?.value ||
-      (typeof APP_CONFIG !== 'undefined' && (APP_CONFIG.TAHUN_PELAJARAN || APP_CONFIG.tahun_pelajaran)) ||
-      '2026/2027';
-    const semester =
-      document.querySelector('select[id*="semester" i]')?.value ||
-      (typeof APP_CONFIG !== 'undefined' && (APP_CONFIG.SEMESTER || APP_CONFIG.semester)) ||
-      'Ganjil';
-    return { tahunPelajaran, semester };
-  }
-
-  function getUserLoginAktif() {
-    if (window._koordinatorKokurikulerSession) {
-      return window._koordinatorKokurikulerSession;
-    }
-    const kandidat = [window.currentUser, window.loggedInUser, window.userLogin, window.activeUser].filter(Boolean);
-    for (const u of kandidat) {
-      if (u && (u.nama || u.nama_guru || u.nip || u.username)) {
-        return {
-          id: String(u.id || u.guru_id || '').trim(),
-          nama: String(u.nama || u.nama_guru || '').trim(),
-          nip: String(u.nip || u.username || '').trim()
-        };
-      }
-    }
-    for (const storage of [localStorage, sessionStorage]) {
-      for (let i = 0; i < storage.length; i++) {
-        try {
-          const val = JSON.parse(storage.getItem(storage.key(i)));
-          if (val && typeof val === 'object' && (val.nama || val.nama_guru || val.nip)) {
-            return {
-              id: String(val.id || val.guru_id || '').trim(),
-              nama: String(val.nama || val.nama_guru || '').trim(),
-              nip: String(val.nip || val.username || '').trim()
-            };
-          }
-        } catch (e) {}
-      }
-    }
-    return {
-      id: '',
-      nama: document.querySelector('header')?.textContent || '',
-      nip: ''
-    };
-  }
-// ================= TAB 6 & LOGIN KOORDINATOR KOKURIKULER (NO HP + 123456 & TAMPILAN FULL-TOP) =================
-(function initFiturKoordinatorKokurikuler() {
-  let _clientCache = null;
-  let _statusKoordinatorCache = null;
-  let _sedangRenderAdmin = false;
-  let _loginWrapperTersimpan = null;
 
   function getClient() {
     if (_clientCache) return _clientCache;
@@ -5900,99 +5088,41 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     return { tahunPelajaran, semester };
   }
 
-  // Cari seluruh kontainer layar login paling luar (misal #loginScreen / wrapper min-h-screen) agar hilang bersih saat masuk
-  function cariLayarLoginUtama(elDalamLogin) {
-    if (!elDalamLogin) return null;
-    const byId = document.querySelector('#loginScreen, #login-screen, #authScreen, #pageLogin, [id*="login" i]');
-    if (byId && byId.contains(elDalamLogin) && byId !== document.body) {
-      return byId;
-    }
-    let cur = elDalamLogin;
-    while (cur && cur.parentElement && cur.parentElement !== document.body) {
-      const parent = cur.parentElement;
-      if (parent.id === 'app' || parent.tagName === 'MAIN') return cur;
-      cur = parent;
-    }
-    return cur;
-  }
-
   // =========================================================================
-  // 0. INTEGRASI OPSI LOGIN "Koordinator Kokurikuler" (NO HP + PASSWORD 123456)
+  // 0. INTEGRASI OPSI LOGIN "Koordinator Kokurikuler" (AMAN & NON-DESTRUKTIF)
   // =========================================================================
   function pasangOpsiLoginKoordinatorKokurikuler() {
-    const semuaSelect = document.querySelectorAll('select');
-    let selectPeran = null;
-    for (const sel of semuaSelect) {
-      if (sel.offsetParent === null) continue;
-      const adaPembina = Array.from(sel.options || []).some(o =>
-        /Pembina\s+Ekstrakurikuler/i.test(o.textContent || o.value || '')
-      );
-      if (adaPembina) {
-        selectPeran = sel;
-        break;
-      }
-    }
+    const selectPeran = Array.from(document.querySelectorAll('select')).find(sel =>
+      Array.from(sel.options || []).some(o => /Pembina\s+Ekstrakurikuler/i.test(o.textContent || o.value || ''))
+    );
     if (!selectPeran) return;
 
     if (!selectPeran.querySelector('option[value="koordinator_kokurikuler"]')) {
-      const optKokurikuler = document.createElement('option');
-      optKokurikuler.value = 'koordinator_kokurikuler';
-      optKokurikuler.textContent = 'Koordinator Kokurikuler';
-      selectPeran.appendChild(optKokurikuler);
+      const opt = document.createElement('option');
+      opt.value = 'koordinator_kokurikuler';
+      opt.textContent = 'Koordinator Kokurikuler';
+      selectPeran.appendChild(opt);
     }
 
     const formLogin = selectPeran.closest('form') || selectPeran.parentElement?.parentElement;
-    if (!formLogin || formLogin.dataset.hookedKokurikuler) return;
+    if (!formLogin || formLogin.dataset.hookedKokurikuler === '1') return;
     formLogin.dataset.hookedKokurikuler = '1';
 
-    // Sesuaikan input Nomor HP & Password saat memilih "Koordinator Kokurikuler"
     selectPeran.addEventListener('change', () => {
-      const inputs = Array.from(formLogin.querySelectorAll('input')).filter(i => i.type !== 'hidden');
-      const inputPass = inputs.find(i => i.type === 'password');
-      const inputHp = inputs.find(i => i !== inputPass);
-
+      const inputTeks = formLogin.querySelector('input[type="text"], input[type="tel"], input[type="number"]');
+      const inputPass = formLogin.querySelector('input[type="password"]');
       if (selectPeran.value === 'koordinator_kokurikuler') {
-        // Pastikan kolom input No HP & Password terlihat jika sempat disembunyikan peran lain
-        if (inputHp) {
-          if (inputHp.parentElement) inputHp.parentElement.style.display = '';
-          inputHp.style.display = '';
-          inputHp.type = 'tel';
-          if (!inputHp.dataset.origPlaceholder) inputHp.dataset.origPlaceholder = inputHp.placeholder || '';
-          inputHp.placeholder = 'Masukkan Nomor HP Guru (Contoh: 0852...)';
-          const lbl = inputHp.parentElement?.querySelector('label');
-          if (lbl) {
-            if (!lbl.dataset.origText) lbl.dataset.origText = lbl.textContent;
-            lbl.textContent = 'Nomor HP Koordinator';
-          }
+        if (inputTeks) {
+          if (inputTeks.dataset.origPh === undefined) inputTeks.dataset.origPh = inputTeks.placeholder || '';
+          inputTeks.placeholder = 'Nomor HP Koordinator (Contoh: 0852...)';
         }
         if (inputPass) {
-          if (inputPass.parentElement) inputPass.parentElement.style.display = '';
-          inputPass.style.display = '';
-          if (!inputPass.dataset.origPlaceholder) inputPass.dataset.origPlaceholder = inputPass.placeholder || '';
-          inputPass.placeholder = 'Masukkan Password (123456)';
+          if (inputPass.dataset.origPh === undefined) inputPass.dataset.origPh = inputPass.placeholder || '';
+          inputPass.placeholder = 'Password (123456)';
         }
-        // Sembunyikan dropdown kedua (misal dropdown pilih nama pembina) jika ada
-        Array.from(formLogin.querySelectorAll('select')).forEach(s => {
-          if (s !== selectPeran && s.parentElement) {
-            s.dataset.prevDisplay = s.parentElement.style.display || '';
-            s.parentElement.style.display = 'none';
-          }
-        });
       } else {
-        if (inputHp && inputHp.dataset.origPlaceholder !== undefined) {
-          inputHp.placeholder = inputHp.dataset.origPlaceholder;
-          inputHp.type = 'text';
-          const lbl = inputHp.parentElement?.querySelector('label');
-          if (lbl && lbl.dataset.origText) lbl.textContent = lbl.dataset.origText;
-        }
-        if (inputPass && inputPass.dataset.origPlaceholder !== undefined) {
-          inputPass.placeholder = inputPass.dataset.origPlaceholder;
-        }
-        Array.from(formLogin.querySelectorAll('select')).forEach(s => {
-          if (s !== selectPeran && s.parentElement && s.dataset.prevDisplay !== undefined) {
-            s.parentElement.style.display = s.dataset.prevDisplay;
-          }
-        });
+        if (inputTeks && inputTeks.dataset.origPh !== undefined) inputTeks.placeholder = inputTeks.dataset.origPh;
+        if (inputPass && inputPass.dataset.origPh !== undefined) inputPass.placeholder = inputPass.dataset.origPh;
       }
     });
 
@@ -6007,9 +5137,10 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
         return;
       }
 
-      const inputs = Array.from(formLogin.querySelectorAll('input')).filter(i => i.offsetParent !== null && i.type !== 'hidden');
-      const inputPass = inputs.find(i => i.type === 'password');
-      const inputHp = inputs.find(i => i !== inputPass);
+      const inputPass = formLogin.querySelector('input[type="password"]');
+      const inputHp = Array.from(formLogin.querySelectorAll('input')).find(
+        i => i !== inputPass && i.type !== 'hidden' && i.offsetParent !== null
+      );
 
       const rawHp = (inputHp?.value || '').trim();
       const hpNorm = normalisasiNoHp(rawHp);
@@ -6020,7 +5151,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
         inputHp?.focus();
         return;
       }
-
       if (!nilaiPassword) {
         alert('Silakan masukkan Password (123456).');
         inputPass?.focus();
@@ -6036,8 +5166,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
 
       try {
         const { tahunPelajaran, semester } = getTahunSemester();
-
-        // 1. Cari guru berdasarkan Nomor HP di tabel guru
         const { data: guruList, error: errGuru } = await client.from('guru').select('*');
         if (errGuru) {
           alert('Gagal memuat data guru: ' + errGuru.message);
@@ -6056,7 +5184,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
           return;
         }
 
-        // Validasi password: terima 123456 atau password khusus milik guru di tabel guru
         const passServer = String(guruCocok.password || guruCocok.pin || guruCocok.kode_akses || '').trim();
         const passwordValid = nilaiPassword === '123456' || (passServer && nilaiPassword === passServer);
         if (!passwordValid) {
@@ -6064,7 +5191,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
           return;
         }
 
-        // 2. Cocokkan guru tersebut dengan penetapan di tabel koordinator_kokurikuler
         const { data: koordRows, error: errKoord } = await client
           .from('koordinator_kokurikuler')
           .select('*')
@@ -6109,7 +5235,7 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
         };
         _statusKoordinatorCache = aksesCocok;
 
-        bukaHalamanLoginKoordinatorKokurikuler(window._koordinatorKokurikulerSession, aksesCocok, selectPeran);
+        bukaHalamanLoginKoordinatorKokurikuler(window._koordinatorKokurikulerSession, aksesCocok);
       } finally {
         if (btnSubmit) {
           btnSubmit.disabled = false;
@@ -6125,23 +5251,14 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     }
   }
 
-  function bukaHalamanLoginKoordinatorKokurikuler(userInfo, aksesList, elAcuanLogin) {
-    // Sembunyikan penuh seluruh kontainer layar login agar langsung tampil di posisi atas (bukan di bawah/halaman 2)
-    _loginWrapperTersimpan = cariLayarLoginUtama(elAcuanLogin || document.querySelector('input[type="password"]'));
-    if (_loginWrapperTersimpan) {
-      _loginWrapperTersimpan.dataset.prevDisplay = _loginWrapperTersimpan.style.display || '';
-      _loginWrapperTersimpan.style.display = 'none';
-    }
-
+  function bukaHalamanLoginKoordinatorKokurikuler(userInfo, aksesList) {
     let shell = document.getElementById('shellKoordinatorKokurikulerStandalone');
     if (!shell) {
       shell = document.createElement('div');
       shell.id = 'shellKoordinatorKokurikulerStandalone';
-      shell.style.cssText = 'position:relative;top:0;left:0;width:100%;min-height:100vh;background:#f1f5f9;z-index:50;';
-      document.body.prepend(shell);
+      shell.style.cssText = 'position:fixed;inset:0;width:100%;height:100vh;overflow-y:auto;background:#f1f5f9;z-index:9999;';
+      document.body.appendChild(shell);
     }
-
-    window.scrollTo({ top: 0, behavior: 'instant' });
 
     const { tahunPelajaran, semester } = getTahunSemester();
     const cakupanText = aksesList.some(a => a.kelas_binaan === 'SEMUA')
@@ -6173,10 +5290,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
       window._koordinatorKokurikulerSession = null;
       _statusKoordinatorCache = null;
       shell.remove();
-      if (_loginWrapperTersimpan) {
-        _loginWrapperTersimpan.style.display = _loginWrapperTersimpan.dataset.prevDisplay || '';
-      }
-      window.scrollTo({ top: 0, behavior: 'instant' });
     });
 
     renderWorkspaceInputKokurikuler(aksesList);
@@ -6772,6 +5885,10 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     pasangTabAdminKokurikuler();
   }
 
+  setInterval(sinkronkanUIKoordinatorKokurikuler, 600);
+  window.addEventListener('DOMContentLoaded', sinkronkanUIKoordinatorKokurikuler);
+  document.addEventListener('click', () => setTimeout(sinkronkanUIKoordinatorKokurikuler, 150));
+})();
   setInterval(sinkronkanUIKoordinatorKokurikuler, 600);
   window.addEventListener('DOMContentLoaded', sinkronkanUIKoordinatorKokurikuler);
   document.addEventListener('click', () => setTimeout(sinkronkanUIKoordinatorKokurikuler, 150));
