@@ -1,4 +1,4 @@
-// ================= kokurikuler.js (VERSI DETEKSI AKURAT ADMIN & KOORDINATOR) =================
+// ================= kokurikuler.js (TAB 6. KOORDINATOR KOKURIKULER DI ADMIN + INPUT GURU) =================
 (function () {
   let _clientCache = null;
   let _statusKoordinatorCache = null;
@@ -29,12 +29,6 @@
       }
     }
     return null;
-  }
-
-  function apakahSudahLogin() {
-    const inputPass = document.querySelector('input[type="password"]');
-    if (inputPass && inputPass.offsetParent !== null) return false;
-    return true;
   }
 
   function formatNamaProper(nama) {
@@ -83,40 +77,108 @@
     }
     return {
       id: '',
-      nama: document.body?.innerText?.slice(0, 1200) || '',
+      nama: document.querySelector('header')?.textContent || '',
       nip: ''
     };
   }
 
-  // Cari tepat blok pengaturan Pembina Pramuka / Pembina TBQ di tab Admin yang sedang terbuka
-  function cariBlokPembinaAdmin() {
-    if (!apakahSudahLogin()) return null;
+  // =========================================================================
+  // 1. PASANG TAB "6. Koordinator Kokurikuler" DI SISI ADMIN KURIKULUM
+  // =========================================================================
+  function pasangTabAdminKokurikuler() {
+    // Cari tombol tab "5. Pembina Ekstrakurikuler" yang terlihat setelah login Admin
+    const tombolTab5 = Array.from(document.querySelectorAll('button')).find(b =>
+      b.offsetParent !== null && /^5\.\s*Pembina\s+Ekstrakurikuler/i.test((b.textContent || '').trim())
+    );
+    if (!tombolTab5) return;
 
-    // Cari teks label/judul yang mengandung "Pembina Pramuka" atau "Pembina TBQ" (bukan <option> di select login)
-    const kandidatTeks = document.querySelectorAll('h1, h2, h3, h4, h5, label, b, strong, div, span, td, th');
-    for (const el of kandidatTeks) {
-      if (el.tagName === 'OPTION' || el.tagName === 'SELECT') continue;
-      if (el.children.length > 3) continue;
-      if (el.offsetParent === null) continue;
-      if (el.closest('#panelAdminKoordinatorKokurikuler')) continue;
+    const wadahNav = tombolTab5.parentElement;
+    if (!wadahNav) return;
 
-      const txt = (el.textContent || '').trim();
-      if (/^Pembina\s+(Pramuka|TBQ)/i.test(txt) || /Penetapan\s+Pembina/i.test(txt)) {
-        // Naik ke kontainer kartu/bagian terdekat yang membungkus form pembina tersebut
-        let wadah = el.parentElement;
-        for (let i = 0; i < 6 && wadah && wadah !== document.body; i++) {
-          if (wadah.querySelector('select') && !wadah.querySelector('input[type="password"]')) {
-            // Jika wadah punya saudara sejenis (misal kartu Pramuka & kartu TBQ berdampingan), ambil kontainer induknya
-            if (wadah.parentElement && /Pembina\s+TBQ/i.test(wadah.parentElement.textContent || '') && (wadah.parentElement.textContent || '').length < 6000) {
-              return wadah.parentElement;
-            }
-            return wadah;
-          }
-          wadah = wadah.parentElement;
-        }
+    let tombolTab6 = document.getElementById('btnTabAdminKokurikuler');
+    if (!tombolTab6) {
+      tombolTab6 = document.createElement('button');
+      tombolTab6.id = 'btnTabAdminKokurikuler';
+      tombolTab6.type = 'button';
+      tombolTab6.textContent = '6. Koordinator Kokurikuler';
+      // Salin class tombol tab yang nonaktif agar tampilan identik 100%
+      const contohNonAktif = Array.from(wadahNav.querySelectorAll('button')).find(b =>
+        /^1\.\s*Penetapan\s+Wali\s+Kelas/i.test((b.textContent || '').trim())
+      );
+      tombolTab6.className = contohNonAktif ? contohNonAktif.className : tombolTab5.className;
+      tombolTab6.classList.remove('bg-blue-600', 'text-white', 'active');
+      wadahNav.appendChild(tombolTab6);
+
+      // Buat kontainer konten Tab 6 di dalam area <main> sejajar dengan tab-tab Admin lainnya
+      const mainEl = document.querySelector('main') || wadahNav.parentElement;
+      let panelTab6 = document.getElementById('tab-admin-kokurikuler');
+      if (!panelTab6 && mainEl) {
+        panelTab6 = document.createElement('section');
+        panelTab6.id = 'tab-admin-kokurikuler';
+        panelTab6.style.display = 'none';
+        panelTab6.className = 'max-w-7xl mx-auto px-4 py-6';
+        panelTab6.innerHTML = `<div id="panelAdminKoordinatorKokurikuler"></div>`;
+        mainEl.appendChild(panelTab6);
       }
+
+      // Saat Tab 6 diklik: sembunyikan section tab 1-5, tampilkan Tab 6, dan sorot tombol Tab 6
+      tombolTab6.addEventListener('click', () => {
+        const semuaTombolTab = Array.from(wadahNav.querySelectorAll('button'));
+        const tombolAktifSebelumnya = semuaTombolTab.find(b => b !== tombolTab6 && b.classList.contains('bg-blue-600'));
+        const kelasAktif = tombolAktifSebelumnya ? tombolAktifSebelumnya.className : '';
+        const kelasNonAktif = contohNonAktif ? contohNonAktif.className : '';
+
+        semuaTombolTab.forEach(b => {
+          if (b === tombolTab6) {
+            if (kelasAktif) b.className = kelasAktif;
+            b.style.backgroundColor = '#2563eb';
+            b.style.color = '#ffffff';
+          } else {
+            if (kelasNonAktif) b.className = kelasNonAktif;
+            b.style.backgroundColor = '';
+            b.style.color = '';
+          }
+        });
+
+        // Sembunyikan semua panel tab bawaan Admin
+        const mainContainer = document.querySelector('main') || wadahNav.parentElement;
+        mainContainer.querySelectorAll(':scope > section, :scope > div[id^="tab-"]').forEach(sec => {
+          if (sec.id !== 'tab-admin-kokurikuler') {
+            sec.style.display = 'none';
+            sec.classList.add('hidden');
+          }
+        });
+
+        const panel6 = document.getElementById('tab-admin-kokurikuler');
+        if (panel6) {
+          panel6.style.display = 'block';
+          panel6.classList.remove('hidden');
+        }
+        renderPanelAdminKokurikuler();
+      });
+
+      // Jika user mengklik Tab 1 s.d. Tab 5, kembalikan tampilan normal dan sembunyikan Tab 6
+      Array.from(wadahNav.querySelectorAll('button')).forEach(btnLain => {
+        if (btnLain === tombolTab6) return;
+        btnLain.addEventListener('click', () => {
+          const panel6 = document.getElementById('tab-admin-kokurikuler');
+          if (panel6) {
+            panel6.style.display = 'none';
+            panel6.classList.add('hidden');
+          }
+          if (contohNonAktif) tombolTab6.className = contohNonAktif.className;
+          tombolTab6.style.backgroundColor = '';
+          tombolTab6.style.color = '';
+
+          const mainContainer = document.querySelector('main') || wadahNav.parentElement;
+          mainContainer.querySelectorAll(':scope > section, :scope > div[id^="tab-"]').forEach(sec => {
+            if (sec.id !== 'tab-admin-kokurikuler' && sec.style.display === 'none') {
+              sec.style.display = '';
+            }
+          });
+        });
+      });
     }
-    return null;
   }
 
   async function renderPanelAdminKokurikuler() {
@@ -126,6 +188,7 @@
     _sedangRenderAdmin = true;
 
     const { tahunPelajaran, semester } = getTahunSemester();
+    kontainer.innerHTML = `<div style="padding:16px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;color:#475569;font-size:13px;">Memuat data guru & penetapan Koordinator Kokurikuler...</div>`;
 
     try {
       const [{ data: guruRows }, { data: kelasRows }, { data: koordinatorRows, error: errKoord }] = await Promise.all([
@@ -136,8 +199,9 @@
 
       if (errKoord && /does not exist|relation/i.test(errKoord.message || '')) {
         kontainer.innerHTML = `
-          <div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:10px;padding:12px;margin-top:12px;font-size:13px;color:#92400e;">
-            <b>⚠️ Tabel <code>koordinator_kokurikuler</code> belum ada di Supabase.</b> Jalankan skrip SQL pembuatan tabel terlebih dahulu.
+          <div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:12px;padding:16px;font-size:13.5px;color:#92400e;">
+            <b>⚠️ Tabel <code>koordinator_kokurikuler</code> belum dibuat di Supabase.</b><br>
+            Silakan jalankan skrip SQL pembuatan tabel <code>koordinator_kokurikuler</code> di SQL Editor Supabase terlebih dahulu.
           </div>
         `;
         return;
@@ -164,44 +228,44 @@
 
       const listAktifHTML = (koordinatorRows || []).map((item, idx) => `
         <tr>
-          <td style="padding:7px;border:1px solid #cbd5e1;text-align:center;">${idx + 1}</td>
-          <td style="padding:7px;border:1px solid #cbd5e1;font-weight:600;color:#0f172a;">${item.nama_guru}</td>
-          <td style="padding:7px;border:1px solid #cbd5e1;text-align:center;">${item.nip_guru || '-'}</td>
-          <td style="padding:7px;border:1px solid #cbd5e1;text-align:center;">
-            <span style="background:#e0f2fe;color:#0369a1;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:600;">
+          <td style="padding:8px;border:1px solid #cbd5e1;text-align:center;">${idx + 1}</td>
+          <td style="padding:8px;border:1px solid #cbd5e1;font-weight:600;color:#0f172a;">${item.nama_guru}</td>
+          <td style="padding:8px;border:1px solid #cbd5e1;text-align:center;">${item.nip_guru || '-'}</td>
+          <td style="padding:8px;border:1px solid #cbd5e1;text-align:center;">
+            <span style="background:#e0f2fe;color:#0369a1;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;">
               ${item.kelas_binaan === 'SEMUA' ? 'Semua Kelas' : item.kelas_binaan}
             </span>
           </td>
-          <td style="padding:7px;border:1px solid #cbd5e1;text-align:center;">
-            <button type="button" class="btn-hapus-koord-kokurikuler" data-id="${item.id}" style="padding:4px 10px;background:#dc2626;color:#fff;border:none;border-radius:6px;font-size:11.5px;cursor:pointer;">Hapus</button>
+          <td style="padding:8px;border:1px solid #cbd5e1;text-align:center;">
+            <button type="button" class="btn-hapus-koord-kokurikuler" data-id="${item.id}" style="padding:5px 12px;background:#dc2626;color:#fff;border:none;border-radius:6px;font-size:12px;cursor:pointer;">Hapus</button>
           </td>
         </tr>
       `).join('');
 
       kontainer.innerHTML = `
-        <div style="background:#ffffff;border:1px solid #cbd5e1;border-radius:12px;padding:16px;margin-top:16px;box-shadow:0 2px 6px rgba(15,23,42,0.05);">
-          <div style="margin-bottom:12px;">
-            <div style="font-size:14.5px;font-weight:700;color:#0f172a;">🏅 Penetapan Guru Koordinator Kokurikuler</div>
-            <div style="font-size:12px;color:#475569;">Guru yang ditetapkan di sini otomatis mendapat menu pengisian <b>D. Kokurikuler</b> (${tahunPelajaran} • ${semester}).</div>
+        <div style="background:#ffffff;border:1px solid #cbd5e1;border-radius:12px;padding:20px;box-shadow:0 2px 6px rgba(15,23,42,0.05);">
+          <div style="margin-bottom:14px;">
+            <div style="font-size:16px;font-weight:700;color:#0f172a;">Penetapan Koordinator Kokurikuler</div>
+            <div style="font-size:13px;color:#475569;">Pilih guru yang ditugaskan sebagai Koordinator Kokurikuler untuk mengisi capaian <b>D. Kokurikuler</b> pada rapor (${tahunPelajaran} • ${semester}).</div>
           </div>
 
-          <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(210px, 1fr));gap:10px;margin-bottom:12px;background:#f8fafc;padding:12px;border:1px solid #e2e8f0;border-radius:8px;">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:12px;margin-bottom:16px;background:#f8fafc;padding:14px;border:1px solid #e2e8f0;border-radius:10px;">
             <div>
-              <label style="display:block;font-size:12px;font-weight:600;color:#334155;margin-bottom:4px;">Pilih Guru Koordinator</label>
-              <select id="selGuruKoordinatorKokurikuler" style="width:100%;padding:7px 10px;border:1px solid #94a3b8;border-radius:6px;font-size:13px;background:#fff;">
+              <label style="display:block;font-size:12.5px;font-weight:600;color:#334155;margin-bottom:5px;">Pilih Guru Koordinator</label>
+              <select id="selGuruKoordinatorKokurikuler" style="width:100%;padding:8px 10px;border:1px solid #94a3b8;border-radius:8px;font-size:13px;background:#fff;">
                 <option value="">-- Pilih Guru --</option>
                 ${opsiGuruHTML}
               </select>
             </div>
             <div>
-              <label style="display:block;font-size:12px;font-weight:600;color:#334155;margin-bottom:4px;">Cakupan Kelas Binaan</label>
-              <select id="selKelasKoordinatorKokurikuler" style="width:100%;padding:7px 10px;border:1px solid #94a3b8;border-radius:6px;font-size:13px;background:#fff;">
+              <label style="display:block;font-size:12.5px;font-weight:600;color:#334155;margin-bottom:5px;">Cakupan Kelas Binaan</label>
+              <select id="selKelasKoordinatorKokurikuler" style="width:100%;padding:8px 10px;border:1px solid #94a3b8;border-radius:8px;font-size:13px;background:#fff;">
                 ${opsiKelasHTML}
               </select>
             </div>
             <div style="display:flex;align-items:flex-end;">
-              <button type="button" id="btnSimpanKoordinatorKokurikuler" style="width:100%;padding:8px 14px;background:#0f766e;color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;">
-                + Tetapkan Koordinator
+              <button type="button" id="btnSimpanKoordinatorKokurikuler" style="width:100%;padding:9px 16px;background:#0f766e;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">
+                Simpan Penetapan Koordinator
               </button>
             </div>
           </div>
@@ -210,15 +274,15 @@
             <table style="width:100%;border-collapse:collapse;font-size:13px;">
               <thead>
                 <tr style="background:#e2e8f0;color:#0f172a;">
-                  <th style="padding:7px;border:1px solid #cbd5e1;width:40px;">No</th>
-                  <th style="padding:7px;border:1px solid #cbd5e1;text-align:left;">Nama Koordinator Kokurikuler</th>
-                  <th style="padding:7px;border:1px solid #cbd5e1;">NIP</th>
-                  <th style="padding:7px;border:1px solid #cbd5e1;">Cakupan Kelas</th>
-                  <th style="padding:7px;border:1px solid #cbd5e1;width:90px;">Aksi</th>
+                  <th style="padding:8px;border:1px solid #cbd5e1;width:45px;">No</th>
+                  <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Nama Koordinator Kokurikuler</th>
+                  <th style="padding:8px;border:1px solid #cbd5e1;">NIP</th>
+                  <th style="padding:8px;border:1px solid #cbd5e1;">Cakupan Kelas</th>
+                  <th style="padding:8px;border:1px solid #cbd5e1;width:95px;">Aksi</th>
                 </tr>
               </thead>
               <tbody>
-                ${listAktifHTML || '<tr><td colspan="5" style="padding:10px;text-align:center;color:#64748b;">Belum ada guru yang ditetapkan sebagai Koordinator Kokurikuler.</td></tr>'}
+                ${listAktifHTML || '<tr><td colspan="5" style="padding:14px;text-align:center;color:#64748b;">Belum ada guru yang ditetapkan sebagai Koordinator Kokurikuler.</td></tr>'}
               </tbody>
             </table>
           </div>
@@ -266,6 +330,9 @@
     }
   }
 
+  // =========================================================================
+  // 2. PANEL INPUT CAPAIAN KOKURIKULER BAGI GURU KOORDINATOR YANG DITETAPKAN
+  // =========================================================================
   function buatTemplateKokurikuler(namaSiswa, temaKegiatan) {
     const nama = formatNamaProper(namaSiswa) || 'Peserta Didik';
     const tema = (temaKegiatan || '').trim();
@@ -513,53 +580,54 @@
   }
 
   async function sinkronkanUIKoordinatorKokurikuler() {
-    if (!apakahSudahLogin()) return;
+    // 1. Pasang Tab 6 di halaman Admin Kurikulum (sebelah "5. Pembina Ekstrakurikuler")
+    pasangTabAdminKokurikuler();
 
-    const blokPembina = cariBlokPembinaAdmin();
-    if (blokPembina && !document.getElementById('panelAdminKoordinatorKokurikuler')) {
-      const divAdmin = document.createElement('div');
-      divAdmin.id = 'panelAdminKoordinatorKokurikuler';
-      blokPembina.insertAdjacentElement('afterend', divAdmin);
-      renderPanelAdminKokurikuler();
-    }
+    // 2. Jika guru login dan terdaftar sebagai Koordinator Kokurikuler, tampilkan menu inputnya
+    const inputPass = document.querySelector('input[type="password"]');
+    if (inputPass && inputPass.offsetParent !== null) return;
 
     if (_statusKoordinatorCache === null) {
       _statusKoordinatorCache = await cekStatusKoordinatorUser();
     }
 
-    if (_statusKoordinatorCache && _statusKoordinatorCache.length > 0) {
-      // Cari tombol tab navigasi yang sudah ada (seperti Data Master / Wali Kelas / Cetak Rapor) lalu taruh tombol di sebelahnya
+    if (_statusKoordinatorCache && _statusKoordinatorCache.length > 0 && !document.getElementById('btnTabAdminKokurikuler')) {
       const tombolNav = Array.from(document.querySelectorAll('button')).find(b =>
-        b.offsetParent !== null && /^(Data\s+Master|Wali\s+Kelas|Cetak\s+Rapor|Ekstrakurikuler)/i.test((b.textContent || '').trim())
+        b.offsetParent !== null && /^(Input\s+Nilai|Wali\s+Kelas|Pembina)/i.test((b.textContent || '').trim())
       );
-      const wadahNav = tombolNav?.parentElement || document.querySelector('nav, [role="tablist"]');
+      const wadahNav = tombolNav?.parentElement || document.querySelector('nav');
+      if (wadahNav && !document.getElementById('btnTabGuruKokurikuler')) {
+        const btnGuru = document.createElement('button');
+        btnGuru.id = 'btnTabGuruKokurikuler';
+        btnGuru.type = 'button';
+        btnGuru.textContent = 'Koordinator Kokurikuler';
+        btnGuru.className = tombolNav ? tombolNav.className : '';
+        btnGuru.style.marginLeft = '6px';
+        wadahNav.appendChild(btnGuru);
 
-      if (wadahNav && !document.getElementById('btnTabKokurikuler')) {
-        const btnTab = document.createElement('button');
-        btnTab.id = 'btnTabKokurikuler';
-        btnTab.type = 'button';
-        btnTab.textContent = '🎯 Koordinator Kokurikuler';
-        btnTab.style.cssText = 'padding:8px 14px;background:#0f766e;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;';
-        wadahNav.appendChild(btnTab);
-
-        let secKokurikuler = document.getElementById('tab-kokurikuler');
-        if (!secKokurikuler) {
-          secKokurikuler = document.createElement('div');
-          secKokurikuler.id = 'tab-kokurikuler';
-          secKokurikuler.style.cssText = 'display:none;max-width:1200px;margin:16px auto;padding:0 16px;';
-          secKokurikuler.innerHTML = `<div id="workspaceInputKokurikuler"></div>`;
-          (document.querySelector('main') || document.body).appendChild(secKokurikuler);
+        let secGuru = document.getElementById('tab-guru-kokurikuler');
+        if (!secGuru) {
+          secGuru = document.createElement('section');
+          secGuru.id = 'tab-guru-kokurikuler';
+          secGuru.style.display = 'none';
+          secGuru.className = 'max-w-7xl mx-auto px-4 py-6';
+          secGuru.innerHTML = `<div id="workspaceInputKokurikuler"></div>`;
+          (document.querySelector('main') || document.body).appendChild(secGuru);
         }
 
-        btnTab.addEventListener('click', () => {
-          document.querySelectorAll('[id^="tab-"]').forEach(t => { t.style.display = 'none'; });
-          secKokurikuler.style.display = 'block';
+        btnGuru.addEventListener('click', () => {
+          const mainContainer = document.querySelector('main') || wadahNav.parentElement;
+          mainContainer.querySelectorAll(':scope > section, :scope > div[id^="tab-"]').forEach(s => {
+            if (s.id !== 'tab-guru-kokurikuler') s.style.display = 'none';
+          });
+          secGuru.style.display = 'block';
           renderWorkspaceInputKokurikuler(_statusKoordinatorCache);
         });
       }
     }
   }
 
-  setInterval(sinkronkanUIKoordinatorKokurikuler, 800);
-  document.addEventListener('click', () => setTimeout(sinkronkanUIKoordinatorKokurikuler, 200));
+  setInterval(sinkronkanUIKoordinatorKokurikuler, 600);
+  window.addEventListener('DOMContentLoaded', sinkronkanUIKoordinatorKokurikuler);
+  document.addEventListener('click', () => setTimeout(sinkronkanUIKoordinatorKokurikuler, 150));
 })();
