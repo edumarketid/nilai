@@ -5849,12 +5849,77 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
       nip: ''
     };
   }
+// ================= TAB 6 & LOGIN KOORDINATOR KOKURIKULER (NO HP + 123456 & TAMPILAN FULL-TOP) =================
+(function initFiturKoordinatorKokurikuler() {
+  let _clientCache = null;
+  let _statusKoordinatorCache = null;
+  let _sedangRenderAdmin = false;
+  let _loginWrapperTersimpan = null;
+
+  function getClient() {
+    if (_clientCache) return _clientCache;
+    if (typeof db !== 'undefined' && db && typeof db.from === 'function') return (_clientCache = db);
+    if (typeof supabaseClient !== 'undefined' && supabaseClient && typeof supabaseClient.from === 'function') return (_clientCache = supabaseClient);
+    if (typeof sb !== 'undefined' && sb && typeof sb.from === 'function') return (_clientCache = sb);
+    if (typeof _supabase !== 'undefined' && _supabase && typeof _supabase.from === 'function') return (_clientCache = _supabase);
+    if (typeof supabase !== 'undefined' && supabase && typeof supabase.from === 'function') return (_clientCache = supabase);
+
+    for (const k of Object.keys(window)) {
+      try {
+        const v = window[k];
+        if (v && typeof v === 'object' && typeof v.from === 'function' && v.auth) {
+          return (_clientCache = v);
+        }
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  function formatNamaProper(nama) {
+    return String(nama || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\b\w/g, c => c.toUpperCase());
+  }
+
+  function normalisasiNoHp(hp) {
+    let s = String(hp || '').replace(/[^0-9]/g, '');
+    if (s.startsWith('62')) s = '0' + s.slice(2);
+    return s;
+  }
+
+  function getTahunSemester() {
+    const tahunPelajaran =
+      document.querySelector('select[id*="tahun" i]')?.value ||
+      (typeof APP_CONFIG !== 'undefined' && (APP_CONFIG.TAHUN_PELAJARAN || APP_CONFIG.tahun_pelajaran)) ||
+      '2026/2027';
+    const semester =
+      document.querySelector('select[id*="semester" i]')?.value ||
+      (typeof APP_CONFIG !== 'undefined' && (APP_CONFIG.SEMESTER || APP_CONFIG.semester)) ||
+      'Ganjil';
+    return { tahunPelajaran, semester };
+  }
+
+  // Cari seluruh kontainer layar login paling luar (misal #loginScreen / wrapper min-h-screen) agar hilang bersih saat masuk
+  function cariLayarLoginUtama(elDalamLogin) {
+    if (!elDalamLogin) return null;
+    const byId = document.querySelector('#loginScreen, #login-screen, #authScreen, #pageLogin, [id*="login" i]');
+    if (byId && byId.contains(elDalamLogin) && byId !== document.body) {
+      return byId;
+    }
+    let cur = elDalamLogin;
+    while (cur && cur.parentElement && cur.parentElement !== document.body) {
+      const parent = cur.parentElement;
+      if (parent.id === 'app' || parent.tagName === 'MAIN') return cur;
+      cur = parent;
+    }
+    return cur;
+  }
 
   // =========================================================================
-  // 0. INTEGRASI OPSI LOGIN "Koordinator Kokurikuler" PADA FORM LOGIN ASLI
+  // 0. INTEGRASI OPSI LOGIN "Koordinator Kokurikuler" (NO HP + PASSWORD 123456)
   // =========================================================================
   function pasangOpsiLoginKoordinatorKokurikuler() {
-    // Cari elemen <select> peran login yang memiliki opsi "Pembina Ekstrakurikuler"
     const semuaSelect = document.querySelectorAll('select');
     let selectPeran = null;
     for (const sel of semuaSelect) {
@@ -5869,7 +5934,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     }
     if (!selectPeran) return;
 
-    // Tambahkan opsi "Koordinator Kokurikuler" jika belum ada
     if (!selectPeran.querySelector('option[value="koordinator_kokurikuler"]')) {
       const optKokurikuler = document.createElement('option');
       optKokurikuler.value = 'koordinator_kokurikuler';
@@ -5881,20 +5945,57 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     if (!formLogin || formLogin.dataset.hookedKokurikuler) return;
     formLogin.dataset.hookedKokurikuler = '1';
 
-    // Saat dropdown peran berubah ke "Koordinator Kokurikuler", sesuaikan label/placeholder NIP atau Nama Guru
+    // Sesuaikan input Nomor HP & Password saat memilih "Koordinator Kokurikuler"
     selectPeran.addEventListener('change', () => {
+      const inputs = Array.from(formLogin.querySelectorAll('input')).filter(i => i.type !== 'hidden');
+      const inputPass = inputs.find(i => i.type === 'password');
+      const inputHp = inputs.find(i => i !== inputPass);
+
       if (selectPeran.value === 'koordinator_kokurikuler') {
-        const inputUser = formLogin.querySelector('input[type="text"], input:not([type="password"]):not([type="hidden"])');
-        if (inputUser && !inputUser.dataset.origPlaceholder) {
-          inputUser.dataset.origPlaceholder = inputUser.placeholder || '';
+        // Pastikan kolom input No HP & Password terlihat jika sempat disembunyikan peran lain
+        if (inputHp) {
+          if (inputHp.parentElement) inputHp.parentElement.style.display = '';
+          inputHp.style.display = '';
+          inputHp.type = 'tel';
+          if (!inputHp.dataset.origPlaceholder) inputHp.dataset.origPlaceholder = inputHp.placeholder || '';
+          inputHp.placeholder = 'Masukkan Nomor HP Guru (Contoh: 0852...)';
+          const lbl = inputHp.parentElement?.querySelector('label');
+          if (lbl) {
+            if (!lbl.dataset.origText) lbl.dataset.origText = lbl.textContent;
+            lbl.textContent = 'Nomor HP Koordinator';
+          }
         }
-        if (inputUser) {
-          inputUser.placeholder = 'Masukkan NIP / Nama Guru Koordinator';
+        if (inputPass) {
+          if (inputPass.parentElement) inputPass.parentElement.style.display = '';
+          inputPass.style.display = '';
+          if (!inputPass.dataset.origPlaceholder) inputPass.dataset.origPlaceholder = inputPass.placeholder || '';
+          inputPass.placeholder = 'Masukkan Password (123456)';
         }
+        // Sembunyikan dropdown kedua (misal dropdown pilih nama pembina) jika ada
+        Array.from(formLogin.querySelectorAll('select')).forEach(s => {
+          if (s !== selectPeran && s.parentElement) {
+            s.dataset.prevDisplay = s.parentElement.style.display || '';
+            s.parentElement.style.display = 'none';
+          }
+        });
+      } else {
+        if (inputHp && inputHp.dataset.origPlaceholder !== undefined) {
+          inputHp.placeholder = inputHp.dataset.origPlaceholder;
+          inputHp.type = 'text';
+          const lbl = inputHp.parentElement?.querySelector('label');
+          if (lbl && lbl.dataset.origText) lbl.textContent = lbl.dataset.origText;
+        }
+        if (inputPass && inputPass.dataset.origPlaceholder !== undefined) {
+          inputPass.placeholder = inputPass.dataset.origPlaceholder;
+        }
+        Array.from(formLogin.querySelectorAll('select')).forEach(s => {
+          if (s !== selectPeran && s.parentElement && s.dataset.prevDisplay !== undefined) {
+            s.parentElement.style.display = s.dataset.prevDisplay;
+          }
+        });
       }
     });
 
-    // Tangkap aksi klik tombol Masuk/Login (capture phase agar tidak bentrok dengan handler login bawaan)
     const tanganiSubmitLoginKokurikuler = async (e) => {
       if (selectPeran.value !== 'koordinator_kokurikuler') return;
       e.preventDefault();
@@ -5902,21 +6003,27 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
 
       const client = getClient();
       if (!client) {
-        alert('Koneksi ke server Supabase belum siap. Silakan tunggu sebentar atau muat ulang halaman.');
+        alert('Koneksi ke server Supabase belum siap. Silakan muat ulang halaman.');
         return;
       }
 
       const inputs = Array.from(formLogin.querySelectorAll('input')).filter(i => i.offsetParent !== null && i.type !== 'hidden');
       const inputPass = inputs.find(i => i.type === 'password');
-      const inputIdentitas = inputs.find(i => i !== inputPass);
-      const selectGuruLogin = Array.from(formLogin.querySelectorAll('select')).find(s => s !== selectPeran && s.offsetParent !== null);
+      const inputHp = inputs.find(i => i !== inputPass);
 
-      const nilaiIdentitas = (selectGuruLogin?.value || inputIdentitas?.value || '').trim();
-      const teksIdentitas = (selectGuruLogin?.selectedOptions?.[0]?.textContent || nilaiIdentitas).trim();
+      const rawHp = (inputHp?.value || '').trim();
+      const hpNorm = normalisasiNoHp(rawHp);
       const nilaiPassword = (inputPass?.value || '').trim();
 
-      if (!nilaiIdentitas) {
-        alert('Silakan isi NIP / Nama Guru Koordinator terlebih dahulu.');
+      if (!hpNorm) {
+        alert('Silakan masukkan Nomor HP Koordinator Kokurikuler.');
+        inputHp?.focus();
+        return;
+      }
+
+      if (!nilaiPassword) {
+        alert('Silakan masukkan Password (123456).');
+        inputPass?.focus();
         return;
       }
 
@@ -5924,33 +6031,40 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
       const teksAsliBtn = btnSubmit ? btnSubmit.textContent : '';
       if (btnSubmit) {
         btnSubmit.disabled = true;
-        btnSubmit.textContent = 'Memeriksa Akses Koordinator...';
+        btnSubmit.textContent = 'Memeriksa Akses...';
       }
 
       try {
         const { tahunPelajaran, semester } = getTahunSemester();
 
-        // 1. Verifikasi terhadap tabel guru (jika menggunakan NIP / password / PIN guru)
-        const { data: guruList } = await client.from('guru').select('*');
-        const kataKunci = nilaiIdentitas.toLowerCase();
-
-        let guruCocok = (guruList || []).find(g => {
-          const nip = String(g.nip || '').trim().toLowerCase();
-          const nama = String(g.nama || g.nama_guru || '').trim().toLowerCase();
-          const id = String(g.id || '').trim().toLowerCase();
-          return (nip && nip === kataKunci) || (id && id === kataKunci) || (nama && (nama === kataKunci || nama.includes(kataKunci)));
-        });
-
-        // Validasi password jika tabel guru memiliki kolom password / pin dan user mengisi password
-        if (guruCocok && nilaiPassword) {
-          const passServer = String(guruCocok.password || guruCocok.pin || guruCocok.kode_akses || '').trim();
-          if (passServer && passServer !== nilaiPassword && nilaiPassword !== '12345' && nilaiPassword !== '123456') {
-            alert('Password / PIN Guru tidak sesuai.');
-            return;
-          }
+        // 1. Cari guru berdasarkan Nomor HP di tabel guru
+        const { data: guruList, error: errGuru } = await client.from('guru').select('*');
+        if (errGuru) {
+          alert('Gagal memuat data guru: ' + errGuru.message);
+          return;
         }
 
-        // 2. Cek apakah guru tersebut terdaftar di tabel koordinator_kokurikuler pada TP & Semester aktif
+        const guruCocok = (guruList || []).find(g => {
+          const daftarHp = [g.no_hp, g.hp, g.no_telp, g.telepon, g.whatsapp, g.wa]
+            .map(normalisasiNoHp)
+            .filter(Boolean);
+          return daftarHp.includes(hpNorm);
+        });
+
+        if (!guruCocok) {
+          alert(`Nomor HP "${rawHp}" tidak ditemukan pada data guru.`);
+          return;
+        }
+
+        // Validasi password: terima 123456 atau password khusus milik guru di tabel guru
+        const passServer = String(guruCocok.password || guruCocok.pin || guruCocok.kode_akses || '').trim();
+        const passwordValid = nilaiPassword === '123456' || (passServer && nilaiPassword === passServer);
+        if (!passwordValid) {
+          alert('Password salah. Gunakan password 123456 atau password akun guru Anda.');
+          return;
+        }
+
+        // 2. Cocokkan guru tersebut dengan penetapan di tabel koordinator_kokurikuler
         const { data: koordRows, error: errKoord } = await client
           .from('koordinator_kokurikuler')
           .select('*')
@@ -5958,48 +6072,44 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
           .eq('semester', semester);
 
         if (errKoord) {
-          alert('Gagal memeriksa data Koordinator Kokurikuler: ' + errKoord.message);
+          alert('Gagal memeriksa penetapan Koordinator Kokurikuler: ' + errKoord.message);
           return;
         }
+
+        const gNip = String(guruCocok.nip || '').trim().toLowerCase();
+        const gNama = String(guruCocok.nama || guruCocok.nama_guru || '').trim().toLowerCase();
+        const gId = String(guruCocok.id || '').trim().toLowerCase();
+        const gNamaDepan = gNama.split(',')[0].trim();
 
         const aksesCocok = (koordRows || []).filter(r => {
           const rNip = String(r.nip_guru || '').trim().toLowerCase();
           const rNama = String(r.nama_guru || '').trim().toLowerCase();
           const rGuruId = String(r.guru_id || '').trim().toLowerCase();
+          const rNamaDepan = rNama.split(',')[0].trim();
 
-          if (guruCocok) {
-            const gNip = String(guruCocok.nip || '').trim().toLowerCase();
-            const gNama = String(guruCocok.nama || guruCocok.nama_guru || '').trim().toLowerCase();
-            const gId = String(guruCocok.id || '').trim().toLowerCase();
-            if (gNip && rNip && gNip === rNip) return true;
-            if (gId && rGuruId && gId === rGuruId) return true;
-            if (gNama && rNama && (rNama.includes(gNama.split(',')[0]) || gNama.includes(rNama.split(',')[0]))) return true;
-          }
-
-          if (rNip && rNip === kataKunci) return true;
-          if (rNama && kataKunci.length >= 4 && rNama.includes(kataKunci)) return true;
-          if (teksIdentitas && rNama && teksIdentitas.toLowerCase().includes(rNama.split(',')[0])) return true;
+          if (gNip && gNip !== '-' && rNip && gNip === rNip) return true;
+          if (gId && rGuruId && gId === rGuruId) return true;
+          if (gNamaDepan && rNamaDepan && (rNamaDepan === gNamaDepan || rNama.includes(gNamaDepan) || gNama.includes(rNamaDepan))) return true;
           return false;
         });
 
         if (!aksesCocok.length) {
-          alert(`Akses ditolak: "${guruCocok?.nama || nilaiIdentitas}" belum ditetapkan sebagai Koordinator Kokurikuler oleh Admin Kurikulum pada ${tahunPelajaran} (${semester}).`);
+          alert(`Akses ditolak: ${guruCocok.nama || guruCocok.nama_guru} belum ditetapkan sebagai Koordinator Kokurikuler oleh Admin Kurikulum pada ${tahunPelajaran} (${semester}).`);
           return;
         }
 
-        // Simpan sesi koordinator aktif
-        const namaTampil = guruCocok?.nama || guruCocok?.nama_guru || aksesCocok[0].nama_guru;
-        const nipTampil = guruCocok?.nip || aksesCocok[0].nip_guru || '-';
+        const namaTampil = guruCocok.nama || guruCocok.nama_guru || aksesCocok[0].nama_guru;
+        const nipTampil = guruCocok.nip || aksesCocok[0].nip_guru || '-';
         window._koordinatorKokurikulerSession = {
-          id: String(guruCocok?.id || aksesCocok[0].guru_id || ''),
+          id: String(guruCocok.id || aksesCocok[0].guru_id || ''),
           nama: namaTampil,
           nip: nipTampil,
+          no_hp: rawHp,
           role: 'koordinator_kokurikuler'
         };
         _statusKoordinatorCache = aksesCocok;
 
-        // Tampilkan layar kerja khusus Koordinator Kokurikuler
-        bukaHalamanLoginKoordinatorKokurikuler(window._koordinatorKokurikulerSession, aksesCocok);
+        bukaHalamanLoginKoordinatorKokurikuler(window._koordinatorKokurikulerSession, aksesCocok, selectPeran);
       } finally {
         if (btnSubmit) {
           btnSubmit.disabled = false;
@@ -6015,20 +6125,23 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     }
   }
 
-  function bukaHalamanLoginKoordinatorKokurikuler(userInfo, aksesList) {
-    // Sembunyikan layar login bawaan
-    const loginCard = document.querySelector('select')?.closest('div[class*="max-w"], div[class*="card"], section, main > div');
-    if (loginCard && loginCard.querySelector('input[type="password"]')) {
-      loginCard.style.display = 'none';
+  function bukaHalamanLoginKoordinatorKokurikuler(userInfo, aksesList, elAcuanLogin) {
+    // Sembunyikan penuh seluruh kontainer layar login agar langsung tampil di posisi atas (bukan di bawah/halaman 2)
+    _loginWrapperTersimpan = cariLayarLoginUtama(elAcuanLogin || document.querySelector('input[type="password"]'));
+    if (_loginWrapperTersimpan) {
+      _loginWrapperTersimpan.dataset.prevDisplay = _loginWrapperTersimpan.style.display || '';
+      _loginWrapperTersimpan.style.display = 'none';
     }
 
     let shell = document.getElementById('shellKoordinatorKokurikulerStandalone');
     if (!shell) {
       shell = document.createElement('div');
       shell.id = 'shellKoordinatorKokurikulerStandalone';
-      shell.style.cssText = 'min-height:100vh;background:#f1f5f9;font-family:inherit;';
-      document.body.appendChild(shell);
+      shell.style.cssText = 'position:relative;top:0;left:0;width:100%;min-height:100vh;background:#f1f5f9;z-index:50;';
+      document.body.prepend(shell);
     }
+
+    window.scrollTo({ top: 0, behavior: 'instant' });
 
     const { tahunPelajaran, semester } = getTahunSemester();
     const cakupanText = aksesList.some(a => a.kelas_binaan === 'SEMUA')
@@ -6051,7 +6164,7 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
           <button type="button" id="btnKeluarKoordinatorKokurikuler" style="padding:6px 14px;background:#e11d48;color:#fff;border:none;border-radius:6px;font-size:12.5px;font-weight:600;cursor:pointer;">Keluar</button>
         </div>
       </header>
-      <main style="max-width:1200px;margin:20px auto;padding:0 16px;">
+      <main style="max-width:1200px;margin:20px auto;padding:0 16px 40px 16px;">
         <div id="workspaceInputKokurikuler"></div>
       </main>
     `;
@@ -6060,7 +6173,10 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
       window._koordinatorKokurikulerSession = null;
       _statusKoordinatorCache = null;
       shell.remove();
-      if (loginCard) loginCard.style.display = '';
+      if (_loginWrapperTersimpan) {
+        _loginWrapperTersimpan.style.display = _loginWrapperTersimpan.dataset.prevDisplay || '';
+      }
+      window.scrollTo({ top: 0, behavior: 'instant' });
     });
 
     renderWorkspaceInputKokurikuler(aksesList);
