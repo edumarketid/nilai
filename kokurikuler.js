@@ -1,5 +1,5 @@
-// ================= kokurikuler.js (TERPISAH & AMAN DARI app.js ASLI) =================
-window.addEventListener('load', function () {
+// ================= kokurikuler.js (VERSI DETEKSI AKURAT ADMIN & KOORDINATOR) =================
+(function () {
   let _clientCache = null;
   let _statusKoordinatorCache = null;
   let _sedangRenderAdmin = false;
@@ -20,15 +20,20 @@ window.addEventListener('load', function () {
         }
       } catch (e) {}
     }
+
+    if (window.supabase && typeof window.supabase.createClient === 'function' && typeof APP_CONFIG !== 'undefined') {
+      const url = APP_CONFIG.SUPABASE_URL || APP_CONFIG.supabaseUrl;
+      const key = APP_CONFIG.SUPABASE_ANON_KEY || APP_CONFIG.SUPABASE_KEY || APP_CONFIG.supabaseKey;
+      if (url && key) {
+        return (_clientCache = window.supabase.createClient(url, key));
+      }
+    }
     return null;
   }
 
   function apakahSudahLogin() {
-    // Pastikan layar login sudah tertutup dan aplikasi utama sudah aktif
     const inputPass = document.querySelector('input[type="password"]');
     if (inputPass && inputPass.offsetParent !== null) return false;
-    const headerEl = document.querySelector('header, nav');
-    if (!headerEl || headerEl.offsetParent === null) return false;
     return true;
   }
 
@@ -78,25 +83,37 @@ window.addEventListener('load', function () {
     }
     return {
       id: '',
-      nama: document.querySelector('header')?.textContent || '',
+      nama: document.body?.innerText?.slice(0, 1200) || '',
       nip: ''
     };
   }
 
-  // Cari kartu pengaturan Pembina Pramuka / Pembina TBQ HANYA di halaman Admin yang sedang aktif terlihat
-  function cariKartuPembinaDiAdmin() {
+  // Cari tepat blok pengaturan Pembina Pramuka / Pembina TBQ di tab Admin yang sedang terbuka
+  function cariBlokPembinaAdmin() {
     if (!apakahSudahLogin()) return null;
 
-    const semuaKartu = document.querySelectorAll('div[class*="card"], div[class*="rounded"], div[class*="border"], section');
-    for (const el of semuaKartu) {
+    // Cari teks label/judul yang mengandung "Pembina Pramuka" atau "Pembina TBQ" (bukan <option> di select login)
+    const kandidatTeks = document.querySelectorAll('h1, h2, h3, h4, h5, label, b, strong, div, span, td, th');
+    for (const el of kandidatTeks) {
+      if (el.tagName === 'OPTION' || el.tagName === 'SELECT') continue;
+      if (el.children.length > 3) continue;
       if (el.offsetParent === null) continue;
-      if (el.querySelector('input[type="password"]')) continue;
-      if (el.id === 'panelAdminKoordinatorKokurikuler') continue;
+      if (el.closest('#panelAdminKoordinatorKokurikuler')) continue;
 
-      const teks = el.textContent || '';
-      // Ciri khas halaman Admin Pembina: ada tulisan "Pembina Pramuka" atau "Pembina TBQ" DAN ada tombol/select simpan pembina
-      if (/Pembina\s+(Pramuka|TBQ)/i.test(teks) && el.querySelector('select') && teks.length < 3500) {
-        return el;
+      const txt = (el.textContent || '').trim();
+      if (/^Pembina\s+(Pramuka|TBQ)/i.test(txt) || /Penetapan\s+Pembina/i.test(txt)) {
+        // Naik ke kontainer kartu/bagian terdekat yang membungkus form pembina tersebut
+        let wadah = el.parentElement;
+        for (let i = 0; i < 6 && wadah && wadah !== document.body; i++) {
+          if (wadah.querySelector('select') && !wadah.querySelector('input[type="password"]')) {
+            // Jika wadah punya saudara sejenis (misal kartu Pramuka & kartu TBQ berdampingan), ambil kontainer induknya
+            if (wadah.parentElement && /Pembina\s+TBQ/i.test(wadah.parentElement.textContent || '') && (wadah.parentElement.textContent || '').length < 6000) {
+              return wadah.parentElement;
+            }
+            return wadah;
+          }
+          wadah = wadah.parentElement;
+        }
       }
     }
     return null;
@@ -498,11 +515,11 @@ window.addEventListener('load', function () {
   async function sinkronkanUIKoordinatorKokurikuler() {
     if (!apakahSudahLogin()) return;
 
-    const kartuPembina = cariKartuPembinaDiAdmin();
-    if (kartuPembina && !document.getElementById('panelAdminKoordinatorKokurikuler')) {
+    const blokPembina = cariBlokPembinaAdmin();
+    if (blokPembina && !document.getElementById('panelAdminKoordinatorKokurikuler')) {
       const divAdmin = document.createElement('div');
       divAdmin.id = 'panelAdminKoordinatorKokurikuler';
-      kartuPembina.insertAdjacentElement('afterend', divAdmin);
+      blokPembina.insertAdjacentElement('afterend', divAdmin);
       renderPanelAdminKokurikuler();
     }
 
@@ -511,27 +528,31 @@ window.addEventListener('load', function () {
     }
 
     if (_statusKoordinatorCache && _statusKoordinatorCache.length > 0) {
-      const navBar = document.querySelector('nav, header .flex, [role="tablist"]');
-      const mainEl = document.querySelector('main');
-      if (navBar && mainEl && !document.getElementById('btnTabKokurikuler')) {
+      // Cari tombol tab navigasi yang sudah ada (seperti Data Master / Wali Kelas / Cetak Rapor) lalu taruh tombol di sebelahnya
+      const tombolNav = Array.from(document.querySelectorAll('button')).find(b =>
+        b.offsetParent !== null && /^(Data\s+Master|Wali\s+Kelas|Cetak\s+Rapor|Ekstrakurikuler)/i.test((b.textContent || '').trim())
+      );
+      const wadahNav = tombolNav?.parentElement || document.querySelector('nav, [role="tablist"]');
+
+      if (wadahNav && !document.getElementById('btnTabKokurikuler')) {
         const btnTab = document.createElement('button');
         btnTab.id = 'btnTabKokurikuler';
         btnTab.type = 'button';
         btnTab.textContent = '🎯 Koordinator Kokurikuler';
-        btnTab.style.cssText = 'padding:8px 14px;background:#0f766e;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;margin-left:6px;';
-        navBar.appendChild(btnTab);
+        btnTab.style.cssText = 'padding:8px 14px;background:#0f766e;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;';
+        wadahNav.appendChild(btnTab);
 
         let secKokurikuler = document.getElementById('tab-kokurikuler');
         if (!secKokurikuler) {
-          secKokurikuler = document.createElement('section');
+          secKokurikuler = document.createElement('div');
           secKokurikuler.id = 'tab-kokurikuler';
-          secKokurikuler.style.display = 'none';
+          secKokurikuler.style.cssText = 'display:none;max-width:1200px;margin:16px auto;padding:0 16px;';
           secKokurikuler.innerHTML = `<div id="workspaceInputKokurikuler"></div>`;
-          mainEl.appendChild(secKokurikuler);
+          (document.querySelector('main') || document.body).appendChild(secKokurikuler);
         }
 
         btnTab.addEventListener('click', () => {
-          mainEl.querySelectorAll(':scope > section').forEach(s => { s.style.display = 'none'; });
+          document.querySelectorAll('[id^="tab-"]').forEach(t => { t.style.display = 'none'; });
           secKokurikuler.style.display = 'block';
           renderWorkspaceInputKokurikuler(_statusKoordinatorCache);
         });
@@ -539,6 +560,6 @@ window.addEventListener('load', function () {
     }
   }
 
-  setInterval(sinkronkanUIKoordinatorKokurikuler, 1000);
-  document.addEventListener('click', () => setTimeout(sinkronkanUIKoordinatorKokurikuler, 250));
-});
+  setInterval(sinkronkanUIKoordinatorKokurikuler, 800);
+  document.addEventListener('click', () => setTimeout(sinkronkanUIKoordinatorKokurikuler, 200));
+})();
