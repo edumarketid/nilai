@@ -5068,6 +5068,17 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     return null;
   }
 
+  function apakahMasihDiHalamanLogin() {
+    // Jika form login terlihat di layar atau elemen aplikasi utama (<main> / <header>) masih tersembunyi
+    const inputPass = document.querySelector('input[type="password"]');
+    if (inputPass && inputPass.offsetParent !== null) return true;
+
+    const mainEl = document.querySelector('main');
+    if (!mainEl || mainEl.offsetParent === null) return true;
+
+    return false;
+  }
+
   function formatNamaProper(nama) {
     return String(nama || '')
       .trim()
@@ -5106,7 +5117,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
       }
     }
 
-    // Cek dari localStorage / sessionStorage jika disimpan di sana
     for (const storage of [localStorage, sessionStorage]) {
       for (let i = 0; i < storage.length; i++) {
         try {
@@ -5123,7 +5133,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
       }
     }
 
-    // Fallback: baca nama guru yang tampil di header aplikasi
     const headerTxt = document.querySelector('header')?.textContent || '';
     return { id: '', nama: headerTxt, nip: '', role: '' };
   }
@@ -5132,11 +5141,17 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
   // BAGIAN A: PANEL ADMIN — PENETAPAN GURU KOORDINATOR KOKURIKULER
   // =========================================================================
   function cariAreaPembinaAdmin() {
-    // Cari bagian Admin yang memuat "Pembina Pramuka" atau "Pembina TBQ" atau "Ekstrakurikuler"
-    const semua = document.querySelectorAll('section, div[id^="tab-"], div[class*="card"], div[class*="rounded"], div[class*="border"]');
+    // Wajib berada di dalam <main> (setelah login berhasil) dan tidak boleh mengandung input password
+    const mainEl = document.querySelector('main');
+    if (!mainEl || mainEl.offsetParent === null) return null;
+
+    const semua = mainEl.querySelectorAll('section, div[id^="tab-"], div[class*="card"], div[class*="rounded"], div[class*="border"]');
     let kandidatTerbaik = null;
     for (const el of semua) {
       if (el.id === 'tab-cetak' || el.id === 'panelAdminKoordinatorKokurikuler') continue;
+      if (el.querySelector('input[type="password"]')) continue;
+      if (el.offsetParent === null) continue; // Abaikan tab yang sedang tersembunyi
+
       const txt = el.textContent || '';
       if (/Pembina\s+(Pramuka|TBQ|Ekstrakurikuler)/i.test(txt) && txt.length < 4000) {
         kandidatTerbaik = el;
@@ -5153,7 +5168,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     const { tahunPelajaran, semester } = getTahunSemester();
 
     try {
-      // Ambil daftar guru & daftar kelas
       const [{ data: guruRows }, { data: kelasRows }, { data: koordinatorRows, error: errKoord }] = await Promise.all([
         client.from('guru').select('*').order('nama', { ascending: true }),
         client.from('rapor_nilai').select('kelas').eq('tahun_pelajaran', tahunPelajaran).eq('semester', semester),
@@ -5328,8 +5342,7 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
 
     if (!rows || !rows.length) return [];
 
-    // Cocokkan berdasarkan NIP, ID guru, atau kemiripan nama guru yang sedang login
-    const cocok = rows.filter(r => {
+    return rows.filter(r => {
       if (user.nip && r.nip_guru && user.nip === r.nip_guru) return true;
       if (user.id && r.guru_id && user.id === r.guru_id) return true;
       if (user.nama && r.nama_guru) {
@@ -5338,8 +5351,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
       }
       return false;
     });
-
-    return cocok;
   }
 
   async function renderWorkspaceInputKokurikuler(aksesList, kelasTerpilih) {
@@ -5349,7 +5360,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
 
     const { tahunPelajaran, semester } = getTahunSemester();
 
-    // Tentukan daftar kelas yang boleh diakses koordinator ini
     const adaSemua = aksesList.some(a => a.kelas_binaan === 'SEMUA');
     let daftarKelas = [];
 
@@ -5374,7 +5384,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
 
     kontainer.innerHTML = `<div style="padding:14px;color:#475569;font-size:13px;">Memuat daftar siswa kelas <b>${kelasAktif}</b>...</div>`;
 
-    // Ambil daftar resmi siswa dari tabel siswa (atau fallback ke rapor_nilai)
     let siswaArr = [];
     const { data: masterSiswa } = await client
       .from('siswa')
@@ -5558,10 +5567,16 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
   }
 
   // =========================================================================
-  // INISIALISASI OTOMATIS DI ADMIN & DI MENU KOORDINATOR KOKURIKULER
+  // INISIALISASI OTOMATIS SETELAH LOGIN (ANTI MUNCUL DI HALAMAN LOGIN)
   // =========================================================================
   async function sinkronkanUIKoordinatorKokurikuler() {
-    // 1. Pasang panel Admin jika halaman Admin/Pembina sedang terbuka
+    // 0. Pastikan sudah melewati halaman login (aplikasi utama sudah tampil)
+    if (apakahMasihDiHalamanLogin()) {
+      document.getElementById('panelAdminKoordinatorKokurikuler')?.remove();
+      return;
+    }
+
+    // 1. Pasang panel Admin jika halaman Admin/Pembina sedang terbuka di dalam <main>
     const areaAdmin = cariAreaPembinaAdmin();
     if (areaAdmin && !document.getElementById('panelAdminKoordinatorKokurikuler')) {
       const divAdmin = document.createElement('div');
@@ -5576,7 +5591,6 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     }
 
     if (_statusKoordinatorCache && _statusKoordinatorCache.length > 0) {
-      // Tambahkan tombol tab navigasi "🎯 Kokurikuler" jika belum ada di bar menu utama
       const navBar = document.querySelector('nav, header .flex, [role="tablist"]');
       const mainEl = document.querySelector('main');
       if (navBar && mainEl && !document.getElementById('btnTabKokurikuler')) {
@@ -5605,6 +5619,10 @@ cariNilaiSiswaUntukMapel = function (tahun, semester, kelas, nisn, kodeMapel, na
     }
   }
 
+  setInterval(sinkronkanUIKoordinatorKokurikuler, 900);
+  window.addEventListener('DOMContentLoaded', sinkronkanUIKoordinatorKokurikuler);
+  document.addEventListener('click', () => setTimeout(sinkronkanUIKoordinatorKokurikuler, 200));
+})();
   setInterval(sinkronkanUIKoordinatorKokurikuler, 900);
   window.addEventListener('DOMContentLoaded', sinkronkanUIKoordinatorKokurikuler);
   document.addEventListener('click', () => setTimeout(sinkronkanUIKoordinatorKokurikuler, 200));
